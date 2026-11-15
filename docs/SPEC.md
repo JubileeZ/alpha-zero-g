@@ -1,26 +1,26 @@
-# Alpha-Zero-G v4 Revamp — Design Specification
+# Alpha-Zero-G v4 — Design Specification
 
 **Canonical spec.** If any other doc disagrees with this file, this file wins.
 
-**Audience:** AI agents and humans implementing the revamp. Read with `ROADMAP.md` (phases) and `docs/agents/current-state.md` (gaps).
+**Audience:** AI agents and humans maintaining or extending Alpha-Zero-G. Read with [`ROADMAP.md`](../ROADMAP.md) and [`current-state.md`](agents/current-state.md).
 
 ---
 
 ## 1. What Alpha-Zero-G is
 
-Alpha-Zero-G is an **outer agent harness** installer and template system. It does **not** replace IDE agent loops (Cursor, Antigravity `agy`). It ships **repo + global configuration** so solo developers and small teams produce reliable agent output with limited token budget, across **Windows, macOS, and Linux**, using **Cursor and/or Antigravity**.
+Alpha-Zero-G is an **outer agent harness** installer and template system. It does **not** replace IDE agent loops (Cursor, Antigravity `agy`). It ships **repo + global configuration** so solo developers and small teams produce reliable agent output across **Windows, macOS, and Linux**, using **Cursor and/or Antigravity**.
 
 | Layer | Owner | Alpha-Zero-G provides |
 |-------|--------|---------------------|
 | Inner harness | IDE vendor | Nothing — use built-in tools, indexing, models |
-| Outer harness | Alpha-Zero-G | Rules, hooks, skills install, work-state files, verification gates |
+| Outer harness | Alpha-Zero-G | Always-on principles, deterministic hooks, curated skills sync, work-state memory, verification gates |
 
 **Product shape:** `templates/` is the single source of truth. Users get harness files via:
 
 - **Greenfield:** `git clone` + `azg setup` + `azg new my-app`
 - **Brownfield:** `azg apply` into an existing repo
 
-Both paths consume the same `templates/project/` tree.
+Both paths consume `templates/project/`.
 
 ---
 
@@ -28,17 +28,17 @@ Both paths consume the same `templates/project/` tree.
 
 | Constraint | Decision |
 |------------|----------|
-| Token budget | Thin always-on `AGENTS.md` (~80 lines managed block); skills user-invoked where possible; `gh` CLI over MCP by default |
-| Multi-device | Git-synced project harness; global machine UX via `azg setup` |
-| Multi-IDE | `AGENTS.md` cross-tool truth; `.agents/` Antigravity home; `.cursor/rules/` thin Cursor deltas only |
-| No GitHub required for work state | Filesystem layers (Work Packets, `current-state.md`) always work; GitHub is default **adapter** only |
+| Token budget | Compact always-on global rules (~31 lines Principles Treatment v2) + thin project `AGENTS.md` managed block; on-demand skills; `gh` CLI over MCP by default |
+| Multi-device | Git-synced project harness; global machine UX via `azg setup` + version drift warnings |
+| Multi-IDE | `AGENTS.md` cross-tool truth; `.agents/` Antigravity home; `.cursor/rules/` and `.cursor/hooks/` thin Cursor adapters; 1:1 skill parity |
+| No GitHub required for work state | Filesystem layers (`ROADMAP.md`, `docs/agents/current-state.md`, opt-in Work Packets) always work; GitHub is default **adapter** only |
 
 ---
 
 ## 3. Distribution & onboarding
 
 ```bash
-git clone <alpha-zero-g-repo>   # e.g. https://github.com/<org>/alpha-zero-g.git
+git clone <alpha-zero-g-repo>
 cd alpha-zero-g
 ./azg setup                             # once per machine (global)
 ./azg new my-app --tracker github       # greenfield
@@ -52,21 +52,23 @@ Brownfield (instead of `azg new`):
 cd existing-repo && azg apply --tracker github
 ```
 
-- `azg setup` **fails fast** if global dirs missing prerequisites; does **not** hide setup inside `new`.
-- `azg apply` **is** the upgrade path for harness files (`--dry-run` supported).
-- Merge contract: `<!-- AZG:MANAGED:START/END -->` and `<!-- PONYTAIL:MANAGED:START/END -->` blocks only; never clobber user prose outside blocks.
+- `azg setup` **fails fast** if prerequisites (`jq`) are missing; does **not** hide setup inside `new`.
+- `azg apply` **is** the upgrade path for project harness files (`--dry-run` supported).
+- Merge contract:
+  - Project `AGENTS.md`: `<!-- AZG:MANAGED:START -->` / `<!-- AZG:MANAGED:END -->` (never clobber user prose outside markers).
+  - Global `AGENTS.md`: `<!-- AZG:AGENT-INSTRUCTIONS:START -->` / `<!-- AZG:AGENT-INSTRUCTIONS:END -->` (and strips retired `PONYTAIL:MANAGED` blocks).
 
 ---
 
 ## 4. Global vs project split
 
-| Global (`azg setup` → `~/.gemini/antigravity-cli/`) | Project (git repo) |
-|------------------------------------------------------|---------------------|
-| Ponytail ladder (`PONYTAIL:MANAGED` in global `AGENTS.md`) | Project `AGENTS.md` managed block |
-| All vendored global skills (full setup) | `.agents/hooks.json` + hook scripts |
-| Statusline script | `.cursor/rules/` (thin) |
-| MCP config stub (`gh` default; commented read-only GitHub MCP) | `docs/agents/*` work-state & adapters |
-| | Continuity: Work Packets under `.agents/work-packets/`, `ROADMAP.md`, `current-state.md` |
+| Global (`azg setup`) | Project (git repo) |
+|----------------------|--------------------|
+| `~/.gemini/config/AGENTS.md` (Principles Treatment v2 + cleanup + telegraphic) | Project `AGENTS.md` managed block (`azg-harness-version` stamped) |
+| `~/.cursor/rules/azg-agent-instructions.mdc` (rendered from global `AGENTS.md` block) | `.agents/hooks.json` + `.agents/hooks/*.sh` |
+| Active vendored + `azg-domain-*` skills → `~/.gemini/config/skills/` & `~/.cursor/skills/` | `.cursor/rules/*.mdc` + `.cursor/hooks.json` + `.cursor/hooks/*` |
+| `${AZG_GLOBAL_DIR}/azg-skills.json`, `azg-ownership.json`, `statusline.sh`, `settings.json`, `version` | `docs/agents/*` work-state & adapters, `ROADMAP.md`, opt-in `.agents/work-packets/` |
+| `~/.gemini/config/mcp_config.json` stub (`gh` default; commented read-only GitHub MCP) | `tests/verify.sh` + `tests/test-harness.sh` |
 
 **Never** put team-critical rules only in `~/.cursor/` — other devs and cloud agents cannot see them.
 
@@ -74,75 +76,87 @@ cd existing-repo && azg apply --tracker github
 
 ## 5. Day-0 project template (harness-only)
 
-No app code, no stack wizard in v4. Template ships **agent infrastructure only**:
+No app code, no stack wizard in v4+. Template ships **agent infrastructure only**:
 
 ```
-AGENTS.md                    # thin managed block
-ROADMAP.md                   # empty phase scaffold (- [ ] placeholders)
+AGENTS.md                    # user zone + slim AZG:MANAGED block (version stamped)
+ROADMAP.md                   # phase checklist scaffold
 docs/agents/
   current-state.md           # reality snapshot
-  progress.md                # three-layer update ritual
+  progress.md                # work-state update & compaction guide
   issue-tracker.md           # GitHub default (pre-seeded)
   triage-labels.md
   domain.md
-  CONTEXT.md.tmpl            # reference only — not at repo root until needed
+  CONTEXT.md.tmpl            # reference only — copied to CONTEXT.md lazily when needed
 .agents/
   hooks.json
   hooks/
     block-destructive-ops.sh
-    commit-gate.sh             # git commit: verify.sh + Work Packet
+    commit-gate.sh             # git commit: verify.sh + work-packets safety + cleanup
     commit-scan.sh
-  work-packet.md.tmpl          # copy to work-packets/<slug>.md when Bind/new
-.cursor/rules/                 # 2–3 Cursor-only deltas max
+  skills/
+    progress-updates/
+  work-packet.md.tmpl          # opt-in template for .agents/work-packets/<slug>.md
+.cursor/
+  hooks.json
+  hooks/
+    run-hook.cmd               # Windows-safe polyglot launcher (100755 on Unix)
+    block-destructive-ops.sh
+    commit-verify.sh
+  rules/
+    read-agents-md.mdc
+    progress-updates.mdc
 .vscode/settings.json        # terminal cwd = workspace (Windows-safe)
-tests/test-harness.sh        # meta-harness self-check (no app stack required)
+tests/
+  test-harness.sh            # meta-harness self-check
+  verify.sh                  # portable delivery gate + device version drift warning
 ```
 
-### `AGENTS.md` managed block must include
+### `AGENTS.md` managed block includes
 
-- Project identity (this repo: Alpha-Zero-G CLI itself)
-- Verify commands (`shellcheck`, `bash tests/test-azg.sh`, phase tests)
-- Safety rules (secrets, destructive ops, hook deny handling)
-- Session start ritual (read `current-state.md` → ROADMAP slice → `git log -5`; Bind a Work Packet only when asked; do not rely on chat)
-- Domain vocabulary trigger: if terms ambiguous, create `CONTEXT.md` from `docs/agents/CONTEXT.md.tmpl` before more implementation
-- Pointer to `docs/agents/progress.md` and issue tracker adapter
+- `<!-- azg-harness-version: X.Y.Z -->` stamp for drift detection against device `${AZG_GLOBAL_DIR}/version`
+- Placeholder fill ritual (`<!-- AGENT: ... -->`)
+- Lean Session start (`current-state.md`, active `ROADMAP.md` slice, `git status` + `git log -5`, opt-in Work Packet only on handoff)
+- Harness Safety (hook-deny fallback without multi-line heredocs; `.agents/work-packets/*.md` markdown-only boundary)
+- Domain Vocabulary pointers (`docs/agents/domain.md`, `/grill-with-docs`)
+- Work State & Checkpoints pointers (`docs/agents/issue-tracker.md`, `docs/agents/progress.md`, opt-in Work Packets)
 
 **Do not** inline encyclopedic content in `AGENTS.md`. Depth lives in `docs/agents/`.
 
 ---
 
-## 6. Hooks (v4)
+## 6. Hooks
 
 | Hook | Event | Purpose |
 |------|-------|---------|
-| `block-destructive-ops.sh` | PreToolUse / Cursor `beforeShellExecution` | Block `rm -rf`, force-push main, credential leaks |
-| `commit-gate.sh` / `commit-verify.sh` | `git commit` | Block until `bash tests/verify.sh` passes; code commit must stage `.agents/work-packets/` |
+| `block-destructive-ops.sh` | Antigravity `PreToolUse` / Cursor `beforeShellExecution` | Block `rm -rf` root/home, force-push, reset `--hard`, hook self-modification, and non-markdown files or script execution in `.agents/work-packets/` |
+| `commit-gate.sh` / `commit-verify.sh` | `git commit` | Block unless `tests/verify.sh` passes, `.agents/work-packets/` contains only `*.md` files, and no finished Work Packet, finished `task.md`, or stray `implementation_plan.md` / `walkthrough.md` remains |
 
-Stop / PreCompact continuity hooks are **retired** (ADR 0022). Checkpoint = git commit, not agent turn-complete. Cursor safety adapter must stay wired — the policy script is otherwise never activated on Cursor.
+Stop / PreCompact continuity hooks are **retired** (ADR 0022). Work Packets are **opt-in** for multi-session / Device Handoff rather than mandatory on every code commit (ADR 0025).
 
 ---
 
-## 7. Work-state & continuity (three layers)
+## 7. Work-state & continuity
 
 | Layer | File | Purpose |
 |-------|------|---------|
-| 1 — Task | `.agents/work-packets/<packet-id>.md` or GitHub issue | Active chunk: why, scope, blockers |
+| 1 — Task (opt-in) | GitHub issue or `.agents/work-packets/<packet-id>.md` | Multi-session or Device Handoff: why, scope, blockers; deleted when done |
 | 2 — Phase | `ROADMAP.md` | Checkboxes; mark done only when code + tests pass |
 | 3 — Reality | `docs/agents/current-state.md` | What exists on disk today |
 
-**Handoff:** `.agents/handoff-pointer` (Packet ID) + the packet file. Commit when switching device or IDE. Not a second SFDBN file.
+**Handoff:** `.agents/handoff-pointer` (Packet ID) + `.agents/work-packets/<packet-id>.md`. Commit when switching device or IDE.
 
-**Issue tracker:** Adapter pattern. Default GitHub (`gh` CLI). `docs/agents/issue-tracker.md` names active backend. Filesystem layers work without any hosted tracker.
+**Issue tracker:** Adapter pattern. Default GitHub (`gh` CLI). `docs/agents/issue-tracker.md` names active backend.
 
 ---
 
-## 8. Global skills (full vendor)
+## 8. Global skills & always-on rules
 
-Ship via `azg setup` when `VENDOR.lock` SHA changes (smart merge — skip if already at pin). Installs **all** vendored skills (no core allowlist / `--profile`).
-
-**Ponytail:** global `AGENTS.md` managed block — **not** only the `ponytail` skill.
-
-**Absorb `setup-matt-pocock-skills` for GitHub default:** pre-seed `issue-tracker.md`, `triage-labels.md`, `domain.md` in `azg apply` / `azg new`.
+- **Always-on rules (`templates/global/AGENTS.md`):** Principles Treatment v2 (ADR 0021) + Temporary File Cleanup + Telegraphic Writing Style; mirrored to `~/.cursor/rules/azg-agent-instructions.mdc`.
+- **First-party azg skills (`templates/global/skills/azg/`):** `azg-domain-data-analysis` and `azg-domain-research` (always installed by `azg setup`).
+- **Curated vendor skills (`templates/global/skills/vendor/mattpocock-skills/`):** Managed via `${AZG_GLOBAL_DIR}/azg-skills.json` (`azg skill list|enable|disable`) with transitive prerequisite resolution (excluding `setup-matt-pocock-skills`, which `azg new` / `azg apply` absorb).
+- **Ponytail:** Retired from always-on global `AGENTS.md` (ADR 0015) and removed from `templates/global/skills/vendor/` (`mattpocock-skills` is the sole curated vendor pack).
+- **Smart sync:** `azg setup` skips vendor skill copy when `VENDOR.lock` SHA, `VERSION`, and active skill list are unchanged (override with `--force`).
 
 ---
 
@@ -154,38 +168,33 @@ Ship via `azg setup` when `VENDOR.lock` SHA changes (smart merge — skip if alr
 
 ---
 
-## 10. Vendor & update workflow
+## 10. Vendor, update & version-sync workflow
 
 ```
-Maintainer:  azg update --vendor  →  refreshes templates/global/skills/vendor/* + ponytail block
-User:        git pull              →  get new Alpha-Zero-G
-             azg setup             →  sync global skills if VENDOR.lock SHA changed; merge ponytail block
-             azg apply --dry-run   →  preview project harness upgrades
-             azg apply             →  merge AZG managed blocks in project repos
+Maintainer:  azg update --vendor  →  refreshes templates/global/skills/vendor/*
+Device:      azg update           →  git pull Alpha-Zero-G; warns if device version != VERSION
+             azg setup            →  syncs global rules, skills, statusline, and writes ${AZG_GLOBAL_DIR}/version
+Project:     azg apply --dry-run  →  previews project harness upgrades
+             azg apply            →  updates hooks, managed AGENTS.md block, skills, rules, verify.sh
+             bash tests/verify.sh →  warns if repo azg-harness-version != device version
 ```
 
 ---
 
-## 11. Explicitly OUT of v4 (v4.1+)
+## 11. Explicitly out of scope
 
 - `azg new --stack` language/framework wizard
 - Jira / Linear / beads issue-tracker adapter templates
-- Separate project-harness update command (`azg update` updates installer checkout; `azg apply` updates projects)
-- Blocking PreCompact hooks
+- Blocking Stop / PreCompact continuity hooks (ADR 0022)
 - Full GitHub MCP enabled by default
-- `implement` skill broken `/review` upstream reference (still vendored; fix upstream or overlay)
+- Removed `ponytail-skills` vendor pack (`templates/global/skills/vendor/`) and any always-on ponytail rules or `judge` / `orchestrate` global skills without passing Behavior Corpus Process Gate (ADR 0015, ADR 0017)
 
 ---
 
-## 12. Success criteria (revamp done when)
+## 12. Evaluation & verification
 
-1. `azg new` produces harness-only tree matching §5 with no app scaffold questions.
-2. `azg apply` pre-seeds GitHub adapter docs without running setup skill.
-3. Safety + commit-gate hooks pass shellcheck and integration tests on Linux + documented Windows path.
-4. `azg setup` installs all vendored skills + ponytail block; refuses `--profile`.
-5. `azg setup` skips skill copy when `VENDOR.lock` commit unchanged.
-6. Cold-start agent reading only onboarding docs produces the same build plan (validated by subagent test).
-7. Behavior Corpus Process Gate exists (`evals/traps/` runners + isolation, ADR 0012+0013+0019); Task Success = Observable Outcome; Lite suite removed (ADR 0007 superseded).
+- **Repo & harness integrity:** `AZG_STRICT=1 bash tests/run-all.sh` (shellcheck + docs link check + 21 Bash suites across Ubuntu and macOS).
+- **Behavior Corpus Process Gate:** `evals/traps/run-process-gate.sh` (ADR 0012 + ADR 0013 Docker Eval Isolation + ADR 0019 Observable Outcome scorers on 12 Executor Traps; SWE-bench Lite removed).
 
 ---
 
@@ -193,9 +202,10 @@ User:        git pull              →  get new Alpha-Zero-G
 
 | Question | Read |
 |----------|------|
-| Zero context start | `docs/AGENT-ONBOARDING.md` |
-| What to build (this file) | `docs/SPEC.md` |
-| Phase checklist | `ROADMAP.md` |
-| What exists vs gaps | `docs/agents/current-state.md` |
-| Progress update ritual | `docs/agents/progress.md` |
-| Legacy v3 plan | `docs/archive/V3-PLAN.md` (historical only) |
+| Zero context start | [`AGENT-ONBOARDING.md`](AGENT-ONBOARDING.md) |
+| Spec (this file) | [`SPEC.md`](SPEC.md) |
+| Phase checklist | [`../ROADMAP.md`](../ROADMAP.md) |
+| What exists today | [`current-state.md`](agents/current-state.md) |
+| Progress update ritual | [`progress.md`](agents/progress.md) |
+| Glossary | [`../CONTEXT.md`](../CONTEXT.md) |
+| Legacy v3 plan | `docs/archive/` (historical only) |

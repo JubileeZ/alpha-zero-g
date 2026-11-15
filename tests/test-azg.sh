@@ -54,10 +54,17 @@ else
   fail "setup missing some skills"
 fi
 
-if [ -d "${TEMP_HOME}/.gemini/config/skills/setup-matt-pocock-skills" ] && [ -d "${TEMP_HOME}/.gemini/config/skills/implement" ]; then
-  pass "setup installs active vendor set including setup-matt-pocock-skills and implement"
+if [ ! -d "${TEMP_HOME}/.gemini/config/skills/setup-matt-pocock-skills" ] && [ -d "${TEMP_HOME}/.gemini/config/skills/implement" ]; then
+  pass "setup installs active vendor set (implement) and excludes absorbed setup-matt-pocock-skills"
 else
-  fail "setup missing previously non-core skills"
+  fail "setup should install implement and exclude setup-matt-pocock-skills"
+fi
+
+if [ -f "${TEMP_HOME}/.gemini/antigravity-cli/version" ] && \
+   [ "$(tr -d '\r\n' < "${TEMP_HOME}/.gemini/antigravity-cli/version")" = "$(tr -d '\r\n' < "${REPO_ROOT}/VERSION")" ]; then
+  pass "setup writes matching device version file"
+else
+  fail "setup missing or mismatched device version file"
 fi
 
 # 1c. Smart Setup Sync verification

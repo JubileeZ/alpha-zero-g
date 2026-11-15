@@ -130,7 +130,7 @@ else
     "${TEMP_WORKSPACE}/brownfield/.agents/work-packet.md.tmpl"
 fi
 
-section "9. Checkpoint freshness requires Work Packet with code"
+section "9. Opt-in Work Packets: code commit allowed without packet; safety checks kept"
 
 cd "${TEMP_WORKSPACE}"
 assert_exit "azg new cp-app succeeds" 0 "${AZG}" new cp-app
@@ -139,16 +139,23 @@ cd "${CP_DIR}"
 git config user.email "test@azg"
 git config user.name "AZG Test"
 
-# Stage code without Work Packet
+# Stage code without Work Packet -> allowed (Work Packets opt-in, ADR 0025)
 mkdir -p src
 echo "print(1)" > src/app.py
 git add src/app.py
 commit_json='{"toolCall":{"name":"run_command","args":{"CommandLine":"git commit -m \"feat: code without packet\""}}}'
 _cp_out=$(echo "${commit_json}" | bash .agents/hooks/commit-gate.sh)
-if echo "${_cp_out}" | grep -qE '"decision"[[:space:]]*:[[:space:]]*"deny"' && echo "${_cp_out}" | grep -qi 'Work Packet\|work-packets\|Checkpoint'; then
-  pass "commit-gate denies code commit without staged Work Packet"
+if echo "${_cp_out}" | grep -qE '"decision"[[:space:]]*:[[:space:]]*"allow"'; then
+  pass "commit-gate allows code commit without staged Work Packet (opt-in)"
 else
-  fail "commit-gate should deny Checkpoint without work-packets path" "got: ${_cp_out}"
+  fail "commit-gate should allow code commit without work-packets path" "got: ${_cp_out}"
+fi
+
+_cur_ok=$(echo '{"command":"git commit -m \"feat: code without packet\""}' | bash .cursor/hooks/commit-verify.sh)
+if echo "${_cur_ok}" | grep -qE '"permission"[[:space:]]*:[[:space:]]*"allow"'; then
+  pass "Cursor commit-verify allows code commit without staged Work Packet (opt-in)"
+else
+  fail "Cursor commit-verify should allow code commit without work-packets path" "got: ${_cur_ok}"
 fi
 
 # Stage updated Work Packet too → allow (verify still passes)
@@ -219,10 +226,22 @@ else
 fi
 rm -f .agents/work-packets/sneak.py
 
-section "10. azg apply refreshes AZG-owned hooks"
+# Cursor commit-verify rejects stale transient planning docs when no open packet remains
+mv .agents/work-packets/checkpoint-test.md "${TEMP_WORKSPACE}/checkpoint-test.md.bak"
+touch implementation_plan.md
+_cursor_cv_plan=$(echo '{"command":"git commit -m \"test\""}' | bash .cursor/hooks/commit-verify.sh)
+rm -f implementation_plan.md
+mv "${TEMP_WORKSPACE}/checkpoint-test.md.bak" .agents/work-packets/checkpoint-test.md
+if echo "${_cursor_cv_plan}" | grep -qE '"permission"[[:space:]]*:[[:space:]]*"deny"' && echo "${_cursor_cv_plan}" | grep -q 'implementation_plan.md'; then
+  pass "Cursor commit-verify rejects stale implementation_plan.md when no open packet remains"
+else
+  fail "Cursor commit-verify must reject stale implementation_plan.md" "got: ${_cursor_cv_plan}"
+fi
+
+section "10. azg apply refreshes AZG-owned hooks, skills, and version stamp"
 
 cd "${TEMP_WORKSPACE}"
-mkdir -p upgrade-app/.agents/hooks
+mkdir -p upgrade-app/.agents/hooks upgrade-app/.agents/skills/progress-updates
 cd upgrade-app
 git init -q
 git commit --allow-empty -m "init" -q
@@ -230,6 +249,7 @@ printf 'STALE_OWNED_HOOK\n' > .agents/hooks/commit-gate.sh
 chmod +x .agents/hooks/commit-gate.sh
 printf 'KEEP_CUSTOM\n' > .agents/hooks/my-custom.sh
 chmod +x .agents/hooks/my-custom.sh
+printf 'STALE_SKILL\n' > .agents/skills/progress-updates/SKILL.md
 cat > .agents/hooks.json <<'EOF'
 {
   "existing-gate": {
@@ -284,6 +304,16 @@ if ! grep -q 'spawn-budget' .agents/hooks.json; then
 else
   fail "apply must remove spawn-budget from hooks.json" "got: $(cat .agents/hooks.json)"
 fi
+if grep -q 'STALE_SKILL' .agents/skills/progress-updates/SKILL.md; then
+  fail "apply should refresh AZG-owned progress-updates skill"
+else
+  pass "apply refreshed AZG-owned progress-updates skill"
+fi
+if [ -f "AGENTS.md" ] && grep -q '<!-- azg-harness-version:' AGENTS.md; then
+  pass "apply stamped azg-harness-version in AGENTS.md"
+else
+  fail "apply must stamp azg-harness-version in AGENTS.md"
+fi
 
 section "11. verify rejects repo-root tmp_azg leaks"
 
@@ -297,5 +327,37 @@ section "12. harness scrub clears repo-root tmp_azg*"
 mkdir -p "${REPO_ROOT}/tmp_azg_scrub_probe"
 azg_scrub_root_leaks
 assert_dir_not_exists "repo-root tmp_azg* scrubbed" "${REPO_ROOT}/tmp_azg_scrub_probe"
+
+section "13. verify warns on repo vs device harness version drift"
+
+cd "${CP_DIR}"
+mkdir -p "${TEMP_HOME}/.gemini/antigravity-cli"
+printf '9.9.9\n' > "${TEMP_HOME}/.gemini/antigravity-cli/version"
+_drift_rc=0
+_drift_out="$(bash tests/verify.sh 2>&1)" || _drift_rc=$?
+if [ "${_drift_rc}" -eq 0 ] && echo "${_drift_out}" | grep -q '\[azg warn\]' && echo "${_drift_out}" | grep -q 'Harness version drift'; then
+  pass "verify.sh exits 0 and emits non-fatal drift warning when repo and device versions differ"
+else
+  fail "verify.sh should exit 0 and warn on harness version drift" "rc=${_drift_rc} got: ${_drift_out}"
+fi
+
+cp AGENTS.md AGENTS.md.bak
+grep -v 'azg-harness-version' AGENTS.md.bak > AGENTS.md
+_missing_rc=0
+_missing_out="$(bash tests/verify.sh 2>&1)" || _missing_rc=$?
+mv AGENTS.md.bak AGENTS.md
+if [ "${_missing_rc}" -eq 0 ] && echo "${_missing_out}" | grep -q '\[azg warn\]' && echo "${_missing_out}" | grep -q 'missing azg-harness-version stamp'; then
+  pass "verify.sh exits 0 and warns when AGENTS.md lacks azg-harness-version stamp"
+else
+  fail "verify.sh should exit 0 and warn on missing azg-harness-version stamp" "rc=${_missing_rc} got: ${_missing_out}"
+fi
+
+cp "${REPO_ROOT}/VERSION" "${TEMP_HOME}/.gemini/antigravity-cli/version"
+_match_out="$(bash tests/verify.sh 2>&1)"
+if echo "${_match_out}" | grep -q 'Harness version matches device'; then
+  pass "verify.sh confirms version match when repo and device versions align"
+else
+  fail "verify.sh should confirm version match" "got: ${_match_out}"
+fi
 
 test_summary

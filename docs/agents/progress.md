@@ -8,7 +8,7 @@ How agents record progress so the **next** agent (or device) can continue withou
 
 | Layer | File | Update when | Purpose |
 |-------|------|-------------|---------|
-| **1 — Task** | GitHub Issue or `.agents/work-packets/<packet-id>.md` | Start / finish a focused chunk | Why, scope, blockers, commit links |
+| **1 — Task (opt-in)** | GitHub Issue or `.agents/work-packets/<packet-id>.md` | Multi-session or cross-device handoff | Why, scope, blockers, commit links |
 | **2 — Phase checklist** | `ROADMAP.md` | A roadmap bullet is **done** (code + tests + lint pass) | `- [ ]` → `- [x]` on the matching line |
 | **3 — Reality snapshot** | `docs/agents/current-state.md` | Something moves from "planned" to "exists" | Next agent knows what is on disk **today** |
 
@@ -29,7 +29,7 @@ flowchart LR
 
 ### 1. Start
 
-Follow Session start in `AGENTS.md` (once per session). Then pick or create task/issue.
+Follow Session start in `AGENTS.md` (once per session). Pick or create a task/issue (or opt-in Work Packet for multi-session/handoff work).
 
 ### 2. During work
 
@@ -39,14 +39,14 @@ Follow Session start in `AGENTS.md` (once per session). Then pick or create task
 ### 2b. Device Handoff (user-triggered)
 
 - Handoff write: only when user asks (handoff / device switch / leave-for-other-agent).
-- Canonical: bound Work Packet + `.agents/handoff-pointer` (Packet ID only). Commit with work.
-- Day-to-day same device: bound packet + `current-state.md`.
+- Canonical: opt-in bound Work Packet + `.agents/handoff-pointer` (Packet ID only). Commit with work.
+- Day-to-day same device: `ROADMAP.md` + `current-state.md` (plus bound packet if used).
 - Do not write `.agents/session-handoff.md` (retired duplicate SFDBN).
 
 ### 3. Before finishing (pre-commit gate)
 
-- Run applicable lint/test commands to verify success.
-- Cleanup when task complete: delete `implementation_plan.md` / `walkthrough.md`; **delete** the Work Packet file (do not empty). Next task: new packet from `.agents/work-packet.md.tmpl`. Durable state stays in ROADMAP / current-state / git.
+- Run applicable lint/test commands (`bash tests/verify.sh`) to verify success.
+- Cleanup when task complete: delete `implementation_plan.md` / `walkthrough.md`; **delete** any finished Work Packet file (do not empty). Durable state stays in ROADMAP / current-state / git.
 
 ### 4. On completion — update docs
 

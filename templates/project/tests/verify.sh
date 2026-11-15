@@ -75,6 +75,22 @@ else
   pass "No tmp_azg* leaks at project root"
 fi
 
+# --- Harness vs Device version sync warning (non-fatal) ---
+_azg_dev_ver_file="${HOME}/.gemini/antigravity-cli/version"
+if [ -f "${_azg_dev_ver_file}" ] && [ -f "AGENTS.md" ]; then
+  _azg_dev_ver="$(tr -d '\r\n' < "${_azg_dev_ver_file}" 2>/dev/null || true)"
+  _azg_repo_ver="$(sed -n 's/^<!-- azg-harness-version: \([^ ]*\) -->/\1/p' AGENTS.md 2>/dev/null | tr -d '\r' | head -n 1)"
+  if [ -n "${_azg_dev_ver}" ]; then
+    if [ -z "${_azg_repo_ver}" ]; then
+      printf "  \033[0;33m!\033[0m [azg warn] Repo AGENTS.md missing azg-harness-version stamp (device is v%s). Run 'azg apply .' to update this repo.\n" "${_azg_dev_ver}"
+    elif [ "${_azg_repo_ver}" != "${_azg_dev_ver}" ]; then
+      printf "  \033[0;33m!\033[0m [azg warn] Harness version drift: repo is v%s, device is v%s. Run 'azg apply .' (update repo) or 'azg update && azg setup' (update device).\n" "${_azg_repo_ver}" "${_azg_dev_ver}"
+    else
+      pass "Harness version matches device (v${_azg_repo_ver})"
+    fi
+  fi
+fi
+
 # --- Work Packet (required when any packet file present) ---
 shopt -s nullglob
 _azg_packets=(.agents/work-packets/*.md)

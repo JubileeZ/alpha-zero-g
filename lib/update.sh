@@ -39,6 +39,14 @@ cmd_update() {
     # Run git pull
     if git -C "${azg_root}" pull --quiet; then
       ok "Alpha-Zero-G updated successfully."
+      local new_ver dev_ver="" dev_dir="${AZG_GLOBAL_DIR:-${HOME}/.gemini/antigravity-cli}"
+      new_ver="$(tr -d '\r\n' < "${azg_root}/VERSION" 2>/dev/null || echo "${AZG_VERSION:-unknown}")"
+      if [ -f "${dev_dir}/version" ]; then
+        dev_ver="$(tr -d '\r\n' < "${dev_dir}/version" 2>/dev/null || true)"
+      fi
+      if [ -d "${dev_dir}" ] && [ "${dev_ver}" != "${new_ver}" ]; then
+        warn "Device setup (${dev_ver:-unversioned}) differs from azg v${new_ver}. Run 'azg setup' to update this device and 'azg apply <repo>' on adopted repos."
+      fi
     else
       err "Failed to update Alpha-Zero-G."
       return 1

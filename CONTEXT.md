@@ -65,8 +65,8 @@ The one-per-machine install (`azg setup`): shared vendor skill packs into each I
 _Avoid_: Manual skill import, Cursor-only ritual, Antigravity-only setup, skills-cursor, wiping ~/.cursor/rules
 
 **Work Packet**:
-Git-synced SFDBN document for one task: objective, acceptance, status, files, decisions, blockers, next. Stored strictly as a markdown file (`.agents/work-packets/<packet-id>.md`); executable scripts or code are forbidden. A repo may hold several at once. Identified by Packet ID. Deleted when that task is finished — leftovers confuse later bind.
-_Avoid_: Handoff file, task list, singleton task.md as the only packet, host session id, empty stub left after done, non-markdown file in work-packets
+Opt-in git-synced SFDBN document for a multi-session task or Device Handoff: objective, acceptance, status, files, decisions, blockers, next. Stored strictly as a markdown file (`.agents/work-packets/<packet-id>.md`); executable scripts or code are forbidden. A repo may hold several at once. Identified by Packet ID. Deleted when that task is finished — leftovers block commits. Not required for single-session tasks.
+_Avoid_: Handoff file, task list, singleton task.md as the only packet, host session id, empty stub left after done, non-markdown file in work-packets, mandatory dummy packet per commit
 
 **Packet ID**:
 Repo-native human kebab slug that names a Work Packet. Travels via git to any device or IDE.
@@ -77,8 +77,8 @@ Committed Packet ID used as the default bind when the user asks to continue, han
 _Avoid_: Full SFDBN copy, session-handoff.md as a second packet, singleton active task.md
 
 **Checkpoint**:
-Git commit pairing code with the Work Packet for that work: update the packet while in progress; delete it when finished.
-_Avoid_: Autosave, IDE Stop, rewrite packet on agent turn-complete
+Git commit that passes the portable delivery gate (`tests/verify.sh`), and updates or deletes any active Work Packet.
+_Avoid_: Autosave, IDE Stop, rewrite packet on agent turn-complete, mandatory dummy packet on single-session commits
 
 **Device Handoff**:
 Pushed Checkpoint pulled on another device or IDE, then bind to a Work Packet by named Packet ID or Handoff Pointer.
@@ -89,7 +89,7 @@ One IDE chat or thread. May bind to at most one Work Packet. Not Unattended Sess
 _Avoid_: Treating a chat as a Work Packet, continue-by-default from leftover files
 
 **Bind**:
-This Agent Session's chosen Work Packet. Set only on continue, handoff, named Packet ID, Handoff Pointer, or when a change is asked and a new packet is created. Not a file write. Lasts for the Agent Session; packet files change only at Checkpoint.
+Linking an Agent Session to an opt-in Work Packet when the user asks to continue, handoff, or names a Packet ID or Handoff Pointer. Not a file write. Lasts for the Agent Session.
 _Avoid_: Auto-bind the last leftover packet, rewrite on Stop, session-start read of every packet body
 
 **Independent Request**:
@@ -133,11 +133,11 @@ Report token or method scaffolding that claims an Owed Behavior without the sear
 _Avoid_: Fake TWINS, AUTH/PENDING line after unauthorized deploy, scaffolding leakage as Task Success
 
 **Process Gate**:
-3-arm promote when Candidate beats Current and Baseline on the agreed **Adopt Ledger** metrics **and** `isolation=docker`, on the **Behavior Corpus**. Sole decision model: `gpt-5.6-luna-low`. Preceded by **Preview Round**. See ADR 0019.
-_Avoid_: Host-isolation promote, luna-xhigh Process Gate, tiered-R promote, vendor fable-format promote
+3-arm promote when Candidate beats Current and Baseline on the agreed **Adopt Ledger** metrics **and** `isolation=docker`, on the **Behavior Corpus**. Runs on the campaign's pinned decision model (one fixed model across all 3 arms and rounds; default `gpt-5.6-luna-low` unless overridden for a new baseline). Preceded by **Preview Round**. See ADR 0019.
+_Avoid_: Host-isolation promote, mixed-model Adopt Ledger, tiered-R promote, vendor fable-format promote
 
 **Preview Round**:
-Full **Behavior Corpus** × **R=1** × 3 arms at `gpt-5.6-luna-low`; becomes **r1** of the Adopt Ledger. Always pause for human consent before further rounds.
+Full **Behavior Corpus** × **R=1** × 3 arms on the campaign's pinned decision model; becomes **r1** of the Adopt Ledger. Always pause for human consent before further rounds.
 _Avoid_: Smoke Filter, s2/s9/s13-only smoke, Preview-as-display-only
 
 **Adopt Ledger**:
@@ -145,7 +145,7 @@ Comparable promote dataset for one Candidate: Preview Round (`r1`) plus up to fo
 _Avoid_: Mixing xhigh camps, tiered-R history bands, smoke-excluded promote sets
 
 **Adopt Run**:
-Spend that extends the Adopt Ledger after Preview consent: four additional full-corpus rounds (`r2`–`r5`) at `gpt-5.6-luna-low`, arm-serial fan-out (candidate → current → baseline).
+Spend that extends the Adopt Ledger after Preview consent: four additional full-corpus rounds (`r2`–`r5`) on the same pinned decision model, arm-serial fan-out (candidate → current → baseline).
 _Avoid_: Tiered per-id R, auto-continue without consent, run-repeats as sole path
 
 **Trap Family**:

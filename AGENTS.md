@@ -69,18 +69,12 @@ confirm they pass before proposing a commit. Pre-PR / CI parity:
 
 ### Eval campaigns — agent owns the watch
 
-When this agent **starts** or **inherits** a Behavior Corpus Process Gate campaign (setsid, background `run-process-gate` / `run-trap-campaign`):
-
-1. **Do not** leave the user to `tail -f` / poll alone. Agent watches until finish or hard block. Launch long runner with stdout visible and `notify_on_output` matcher `^AZG_TRAP_CAMPAIGN_FINISHED`; do not redirect away completion event. Preview pause may need human `y` or `--yes`.
-2. Poll: filled scorecards vs expected · `campaign.log` / `campaign.pid` · terminal artifacts (`LEDGER.md`, `aggregate.json`, `LAST-GATE.md`).
-3. Cadence: completion event → report immediately. Without event, fixed 120-second heartbeat: first check at 120s, then every 120s; never stretch interval. On process exit without artifact → diagnose.
-4. **On finish:** report outcome (overall + Coverage + recommend) in chat; update the bound Work Packet + `evals/traps/CAMPAIGN.md` and/or `docs/agents/current-state.md` as needed. Do not end the turn with only "watch this path."
-
-Live camps (gitignored): `evals/traps/campaigns/<id>/`.
+When starting or inheriting a Behavior Corpus Process Gate campaign (`run-process-gate` / `run-trap-campaign`): read and follow the watch protocol in [`evals/traps/CAMPAIGN.md`](evals/traps/CAMPAIGN.md). Live camps (gitignored): `evals/traps/campaigns/<id>/`.
 
 ---
 
 <!-- AZG:MANAGED:START -->
+<!-- azg-harness-version: 4.1.0 -->
 ## Placeholder fill
 
 `<!-- AGENT: ... -->` in agent/tracking docs (e.g. `AGENTS.md`, `ROADMAP.md`, `docs/agents/*`):
@@ -94,23 +88,11 @@ Live camps (gitignored): `evals/traps/campaigns/<id>/`.
 
 Once per session (not every turn). Continuity from listed files (chat ≠ continuity):
 
-1. `current-state.md` (reality).
+1. `docs/agents/current-state.md` (reality).
 2. `ROADMAP.md` active phase / first unchecked only.
 3. `git status` + `git log -5 --oneline` before edit.
-4. Other docs JIT via pointers.
-
-Do not read Work Packet bodies at start. **Independent Request** (no change asked): no packet I/O.
-
-**Bind** only when the user says continue / handoff / a Packet ID, or asks to continue and `.agents/handoff-pointer` names one. Change asked with no bind: attended — ask new vs which open slug (≤3); unattended — create `.agents/work-packets/<slug>.md` from `.agents/work-packet.md.tmpl`. Never auto-bind the last leftover packet.
-
-Session start done when: `current-state` + ROADMAP slice + git status/log. Bound packet read only after Bind.
-
-Missing required continuity doc: restore from git if history exists; else ask user.
-
-During work / before Checkpoint: update tracking docs when state changes
-(see `docs/agents/progress.md`). Before Checkpoint: refresh bound packet SFDBN, or delete the packet if finished.
-
-JIT (read when task needs): full `CONTEXT.md`, `progress.md`, `issue-tracker.md`, archived ROADMAP, research notes.
+4. If continuing a handoff (`.agents/handoff-pointer` or user-named Packet ID), Bind and read `.agents/work-packets/<slug>.md`.
+5. Other docs JIT via pointers (`CONTEXT.md`, `docs/agents/progress.md`, `docs/agents/issue-tracker.md`, ADRs).
 
 ---
 
@@ -131,8 +113,8 @@ JIT (read when task needs): full `CONTEXT.md`, `progress.md`, `issue-tracker.md`
 ## Work State & Checkpoints
 
 - Tracker: `docs/agents/issue-tracker.md`. Updates/compaction/archive/cleanup: `docs/agents/progress.md`.
-- Autonomous progress & push: user prompt asking to update progress and commit/push authorizes full cycle: update packet/docs, run `bash tests/verify.sh`, commit, and `git push`.
-- Code commits: stage a Work Packet under `.agents/work-packets/` with code — `commit-gate` enforces. Finished packet: delete the file in the same Checkpoint. Trivial: minimal packet OK.
-- Handoff / device switch / leave-for-other-agent: write Packet ID to `.agents/handoff-pointer` and commit the packet. Other device: pull, then Bind that Packet ID.
-- Cleanup when task complete: delete `implementation_plan.md` / `walkthrough.md`; **delete** the packet file (do not empty). Next task: new packet from `.agents/work-packet.md.tmpl`. Durable state stays in ROADMAP / current-state / git.
+- Autonomous progress & push: user prompt asking to update progress and commit/push authorizes full cycle: update docs, run `bash tests/verify.sh`, commit, and `git push`.
+- Checkpoints: `commit-gate` enforces `bash tests/verify.sh` on `git commit`. Work Packets under `.agents/work-packets/<slug>.md` are opt-in for multi-session or cross-device handoffs; delete finished packets on commit (do not leave empty stubs).
+- Handoff / device switch / leave-for-other-agent: write Packet ID to `.agents/handoff-pointer` and commit `.agents/work-packets/<slug>.md`. Other device: pull, then Bind that Packet ID.
+- Cleanup when task complete: delete `implementation_plan.md` / `walkthrough.md` and any finished Work Packet file. Durable state stays in `ROADMAP.md` / `docs/agents/current-state.md` / git.
 <!-- AZG:MANAGED:END -->

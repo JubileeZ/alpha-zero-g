@@ -208,6 +208,7 @@ _scan_skill_prereqs() {
     } | sort -u
   )"
   for tok in ${tokens}; do
+    [ "${tok}" = "setup-matt-pocock-skills" ] && continue
     if _find_skill_info "${vendor_base}" "${tok}" >/dev/null 2>&1; then
       printf '%s\n' "${tok}"
     fi
@@ -309,7 +310,8 @@ cmd_setup() {
 
   if [ -d "${vendor_base_dir}" ]; then
     new_stamp="$(find "${vendor_base_dir}" -name "VENDOR.lock" -exec grep "^commit:" {} + | sort)"
-    new_stamp="${new_stamp}
+    new_stamp="version: ${AZG_VERSION}
+${new_stamp}
 active: ${active_skills}"
   fi
 
@@ -711,6 +713,8 @@ EOF
   [ "${skills_pruned}" -gt 0 ] && _sum_skills="${_sum_skills}, ${skills_pruned} removed (deleted/inactive)"
   [ "${cursor_rules_installed}" -gt 0 ] && _sum_skills="${_sum_skills}, ${cursor_rules_installed} Cursor rule(s)"
   [ "${cursor_rules_pruned}" -gt 0 ] && _sum_skills="${_sum_skills}, ${cursor_rules_pruned} retired Cursor rule(s) removed"
+
+  printf '%s\n' "${AZG_VERSION}" > "${AZG_GLOBAL_DIR}/version"
 
   ok "Setup complete. ${_sum_skills}."
   info "Global config: ${AZG_GLOBAL_DIR}"

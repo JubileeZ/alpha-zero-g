@@ -141,7 +141,7 @@ cmd_apply() {
         fi
     done
 
-    # 2. Additive copy of skills (dirs with SKILL.md only)
+    # 2. Refresh AZG-owned project skills (dirs with SKILL.md only; custom skills preserved)
     if [ "$dry_run" != "yes" ]; then
         ensure_dir "$target_dir/.agents/skills"
     fi
@@ -151,9 +151,10 @@ cmd_apply() {
             base="$(basename "$item")"
             if [ -e "$target_dir/.agents/skills/$base" ]; then
                 if [ "$dry_run" = "yes" ]; then
-                    printf "[SKIP] .agents/skills/%s (already exists)\n" "$base"
+                    printf "[REFRESH] .agents/skills/%s\n" "$base"
                 else
-                    warn "Skipping existing skill: $base"
+                    cp -R "$item/." "$target_dir/.agents/skills/$base/"
+                    info "Refreshed skill: $base"
                 fi
             else
                 if [ "$dry_run" = "yes" ]; then

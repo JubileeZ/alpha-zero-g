@@ -71,24 +71,6 @@ if [ "$tool_name" = "run_command" ] || [ -n "$cmd" ]; then
       jq -n --arg r "$reason" '{decision: "deny", reason: $r}'
       exit 0
     fi
-
-    # Checkpoint: code commits must stage a Work Packet path
-    if git rev-parse --is-inside-work-tree >/dev/null 2>&1; then
-      file_list=""
-      if echo "$cmd" | grep -qE '(^|[[:space:]])(-a|--all)([[:space:]]|$)'; then
-        file_list=$(git status --porcelain 2>/dev/null | cut -c 4- | sed 's/^"//;s/"$//')
-      else
-        file_list=$(git diff --cached --name-only 2>/dev/null)
-      fi
-      azg_commit_classify_paths <<EOF
-${file_list}
-EOF
-      if [ "${AZG_COMMIT_HAS_CODE}" = true ] && [ "${AZG_COMMIT_HAS_PACKET}" = false ]; then
-        reason="Checkpoint requires Work Packet: stage a file under .agents/work-packets/ (update or delete) with the code changes, then commit."
-        jq -n --arg r "$reason" '{decision: "deny", reason: $r}'
-        exit 0
-      fi
-    fi
   fi
 fi
 

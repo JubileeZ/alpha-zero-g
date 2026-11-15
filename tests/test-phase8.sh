@@ -110,4 +110,17 @@ else
   fail "uninstall left antigravity-cli"
 fi
 
+section "4. azg update — warns on device vs repo version drift"
+
+TEMP_HOME3="$(azg_mktemp_d "tmp_azg_phase8-home3-XXXXXX")"
+mkdir -p "${TEMP_HOME3}/.gemini/antigravity-cli"
+printf '0.0.1\n' > "${TEMP_HOME3}/.gemini/antigravity-cli/version"
+cd "${UPSTREAM_REPO}"
+echo "DRIFT_CHECK" > test_drift_file.txt
+git add test_drift_file.txt
+git commit -q -m "Drift commit"
+cd "${REPO_ROOT}"
+
+assert_output_contains "azg update warns when device version differs" "differs from azg" env HOME="${TEMP_HOME3}" AZG_ROOT="${TEMP_REPO}" "${TEMP_AZG}" update
+
 test_summary
