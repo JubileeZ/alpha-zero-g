@@ -216,6 +216,41 @@ else
     "got: $(echo "${SETUP_OUT}" | tail -5)"
 fi
 
+section "10. Vendor skill from removed vendor pack (e.g. vendor/ponytail-skills/) is pruned"
+
+# Pre-install ponytail with legacy vendor/ponytail-skills/ sentinel (pack deleted from repo)
+mkdir -p "${TEMP_SKILLS}/ponytail"
+printf 'The source of truth for this skill is `vendor/ponytail-skills/` in the Alpha-Zero-G repo.\n' \
+  > "${TEMP_SKILLS}/ponytail/ANTIGRAVITY-NOTE.md"
+printf 'SKILL.md for ponytail\n' > "${TEMP_SKILLS}/ponytail/SKILL.md"
+
+HOME="${TEMP_HOME}" AZG_ROOT="${TEMP_REPO}" "${TEMP_REPO}/azg" setup --force > /dev/null 2>&1 || true
+
+assert_dir_not_exists \
+  "ponytail/ pruned by azg setup even though vendor/ponytail-skills/ pack dir is gone" \
+  "${TEMP_SKILLS}/ponytail"
+
+# Multi-pack safety: skill belonging to an existing sibling vendor pack is NOT pruned
+TEMP_MULTI_SKILLS="${TEMP_DIR}/skills_multi"
+TEMP_MULTI_VENDOR="${TEMP_DIR}/vendor_multi"
+mkdir -p "${TEMP_MULTI_VENDOR}/mattpocock-skills/engineering/tdd"
+mkdir -p "${TEMP_MULTI_VENDOR}/other-pack/cat/keep-skill"
+mkdir -p "${TEMP_MULTI_SKILLS}/keep-skill"
+printf 'The source of truth for this skill is `vendor/other-pack/` in the Alpha-Zero-G repo.\n' \
+  > "${TEMP_MULTI_SKILLS}/keep-skill/ANTIGRAVITY-NOTE.md"
+mkdir -p "${TEMP_MULTI_SKILLS}/orphaned"
+printf 'The source of truth for this skill is `vendor/ponytail-skills/` in the Alpha-Zero-G repo.\n' \
+  > "${TEMP_MULTI_SKILLS}/orphaned/ANTIGRAVITY-NOTE.md"
+
+run_prune "${TEMP_MULTI_SKILLS}" "${TEMP_MULTI_VENDOR}/mattpocock-skills" > /dev/null
+
+assert_dir_exists \
+  "keep-skill/ belonging to existing sibling vendor pack is preserved" \
+  "${TEMP_MULTI_SKILLS}/keep-skill"
+assert_dir_not_exists \
+  "orphaned/ from deleted vendor pack is pruned during surviving-pack pass" \
+  "${TEMP_MULTI_SKILLS}/orphaned"
+
 # ---------------------------------------------------------------------------
 # Summary
 # ---------------------------------------------------------------------------

@@ -639,7 +639,7 @@ active: ${active_skills}"
     done
   fi
   local parked_sk
-  for parked_sk in azg-method-refs; do
+  for parked_sk in azg-method-refs ponytail; do
     if [ -d "${azg_skills_dir}/${parked_sk}" ] && [ -f "${azg_skills_dir}/${parked_sk}/SKILL.md" ]; then
       continue
     fi

@@ -299,11 +299,13 @@ _prune_vendor_skills() {
       continue
     fi
 
-    local vendor_name
+    local vendor_name vendor_parent ref_vendor
     vendor_name="$(basename "${vendor_dir}")"
+    vendor_parent="$(dirname "${vendor_dir}")"
+    ref_vendor="$(sed -n 's/.*vendor\/\([A-Za-z0-9_.-]*\)\/.*/\1/p' "${installed_dir}/ANTIGRAVITY-NOTE.md" 2>/dev/null | head -n 1)"
     local belongs=0
-    if grep -q "vendor/" "${installed_dir}/ANTIGRAVITY-NOTE.md"; then
-      if grep -q "vendor/${vendor_name}/" "${installed_dir}/ANTIGRAVITY-NOTE.md"; then
+    if [ -n "${ref_vendor}" ]; then
+      if [ "${ref_vendor}" = "${vendor_name}" ] || [ ! -d "${vendor_parent}/${ref_vendor}" ]; then
         belongs=1
       fi
     else
@@ -354,6 +356,11 @@ _prune_cursor_skills() {
     [ -d "${installed_dir}" ] || continue
     local skill_name
     skill_name="$(basename "${installed_dir}")"
+
+    # First-party azg skills are owned by source, not vendored — never vendor-prune
+    if [ -d "${AZG_ROOT:-}/templates/global/skills/azg/${skill_name}" ]; then
+      continue
+    fi
 
     # Only prune AZG-owned skills (sentinel file or in ownership list)
     if [ ! -f "${installed_dir}/AZG-OWNED.md" ] && ! azg_ownership_list_owns cursor_skills "${skill_name}"; then
