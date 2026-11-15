@@ -12,4 +12,4 @@ Decision:
 
 **Consequences:** Single-session commits pass `commit-gate.sh` without dummy Work Packets while safety boundaries and `verify.sh` remain enforced. Devices and adopted repos surface drift warnings until updated via `azg setup` / `azg apply`. `VERSION` bumped to `4.1.0`.
 
-**Amends:** ADR 0022 (Work Packets decoupled from mandatory per-commit staging).
+**Amends:** ADR 0022, ADR 0025 (Work Packets decoupled from mandatory per-commit staging; ADR 0025 metadata completion, single-active-packet check, and `azg packet` CLI remain active when packets exist).

@@ -130,9 +130,9 @@ tests/
 | Hook | Event | Purpose |
 |------|-------|---------|
 | `block-destructive-ops.sh` | Antigravity `PreToolUse` / Cursor `beforeShellExecution` | Block `rm -rf` root/home, force-push, reset `--hard`, hook self-modification, and non-markdown files or script execution in `.agents/work-packets/` |
-| `commit-gate.sh` / `commit-verify.sh` | `git commit` | Block unless `tests/verify.sh` passes, `.agents/work-packets/` contains only `*.md` files, and no finished Work Packet, finished `task.md`, or stray `implementation_plan.md` / `walkthrough.md` remains |
+| `commit-gate.sh` / `commit-verify.sh` | `git commit` | Block unless `tests/verify.sh` passes, `.agents/work-packets/` contains only `*.md` files, <=1 active `Status: In Progress` packet exists (ADR 0025), and no finished Work Packet, finished `task.md`, or stray `implementation_plan.md` / `walkthrough.md` remains |
 
-Stop / PreCompact continuity hooks are **retired** (ADR 0022). Work Packets are **opt-in** for multi-session / Device Handoff rather than mandatory on every code commit (ADR 0025).
+Stop / PreCompact continuity hooks are **retired** (ADR 0022). Work Packets are **opt-in** for multi-session / Device Handoff rather than mandatory on every code commit (ADR 0026); when present, ADR 0025 metadata completion and single-active-packet checks apply.
 
 ---
 
@@ -140,7 +140,7 @@ Stop / PreCompact continuity hooks are **retired** (ADR 0022). Work Packets are 
 
 | Layer | File | Purpose |
 |-------|------|---------|
-| 1 — Task (opt-in) | GitHub issue or `.agents/work-packets/<packet-id>.md` | Multi-session or Device Handoff: why, scope, blockers; deleted when done |
+| 1 — Task (opt-in) | GitHub issue or `.agents/work-packets/<packet-id>.md` | Multi-session or Device Handoff: why, scope, blockers; deleted when done (`azg packet [list|close|prune]`) |
 | 2 — Phase | `ROADMAP.md` | Checkboxes; mark done only when code + tests pass |
 | 3 — Reality | `docs/agents/current-state.md` | What exists on disk today |
 
