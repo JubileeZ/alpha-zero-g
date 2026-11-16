@@ -132,11 +132,11 @@ _migrate_agent_instruction_markers() {
     "Write all system/project doc updates or additions in telegraphic style: drop articles (a/an/the), pleasantries, filler (just/actually/basically/simply), and hedging. Use concise fragments. Keep code, paths, commands, and technical terms exact."
 }
 
-# _install_skill_pair NAME SRC_PARENT OVERLAY_DIR FORCE GEMINI_COUNT_VAR CURSOR_COUNT_VAR
+# _install_skill_pair NAME SRC_PARENT OVERLAY_DIR FORCE GEMINI_COUNT_VAR CURSOR_COUNT_VAR [CODEX_COUNT_VAR]
 #
-# Installs one skill into both targets: Gemini (overlay-processed) and Cursor
-# (plain copy). Foreign copies are left alone unless FORCE=1. Records ownership
-# and increments the named caller counters (same eval pattern as prune).
+# Installs one skill into Gemini (overlay-processed), Cursor (plain copy),
+# and Codex (plain copy). Foreign copies are left alone unless FORCE=1.
+# Records ownership and increments the named caller counters.
 _install_skill_pair() {
   local skill_name="${1}"
   local src_parent="${2}"
@@ -144,6 +144,7 @@ _install_skill_pair() {
   local force="${4}"
   local gemini_count_var="${5}"
   local cursor_count_var="${6}"
+  local codex_count_var="${7:-}"
 
   if [ "${force}" -eq 0 ] && azg_skill_is_foreign "${AZG_GLOBAL_SKILLS_DIR}/${skill_name}"; then
     warn "Foreign skill '${skill_name}' (no ANTIGRAVITY-NOTE) — skipping (use --force to overwrite)"
@@ -160,6 +161,16 @@ _install_skill_pair() {
     install_cursor_skill "${skill_name}" "${src_parent}" "${AZG_CURSOR_SKILLS_DIR}"
     azg_ownership_list_add cursor_skills "${skill_name}"
     eval "${cursor_count_var}=\$(( \${${cursor_count_var}} + 1 ))"
+  fi
+
+  if [ "${force}" -eq 0 ] && azg_codex_skill_is_foreign "${AZG_CODEX_SKILLS_DIR}/${skill_name}"; then
+    warn "Foreign Codex skill '${skill_name}' (no AZG-OWNED.md) — skipping (use --force to overwrite)"
+  else
+    install_codex_skill "${skill_name}" "${src_parent}" "${AZG_CODEX_SKILLS_DIR}"
+    azg_ownership_list_add codex_skills "${skill_name}"
+    if [ -n "${codex_count_var}" ]; then
+      eval "${codex_count_var}=\$(( \${${codex_count_var}} + 1 ))"
+    fi
   fi
 }
 
@@ -263,6 +274,132 @@ _resolve_active_skills() {
   fi
 }
 
+_sync_global_agents_file() {
+  local target_agents="${1}"
+  local own_key="${2}"
+  local label="${3}"
+  local force="${4}"
+  local template_agents="${5}"
+
+  if [ ! -f "${target_agents}" ]; then
+    ensure_dir "$(dirname "${target_agents}")"
+    atomic_copy "${template_agents}" "${target_agents}"
+    azg_ownership_set_flag "${own_key}" true
+    ok "Installed: AGENTS.md (${label})"
+    return 0
+  fi
+
+  if [ "${force}" -eq 1 ]; then
+    cp "${target_agents}" "${target_agents}.bak"
+    atomic_copy "${template_agents}" "${target_agents}"
+    azg_ownership_set_flag "${own_key}" true
+    ok "Installed: AGENTS.md (${label}, forced; backup saved to .bak)"
+    return 0
+  fi
+
+  if diff -q "${template_agents}" "${target_agents}" > /dev/null 2>&1; then
+    info "AGENTS.md (${label}) already up-to-date, skipping"
+    azg_ownership_set_flag "${own_key}" true
+    return 0
+  fi
+
+  # Owned / azg-marked AGENTS: sync AGENT-INSTRUCTIONS; strip legacy PONYTAIL if present
+  local _has_ai=0 _has_pony=0 _ai_ok=0 _pony_ok=0
+  grep -q '<!-- AZG:AGENT-INSTRUCTIONS:' "${target_agents}" 2>/dev/null && _has_ai=1
+  grep -q '<!-- PONYTAIL:MANAGED:' "${target_agents}" 2>/dev/null && _has_pony=1
+  extract_managed_block "${target_agents}" \
+    '<!-- AZG:AGENT-INSTRUCTIONS:START -->' '<!-- AZG:AGENT-INSTRUCTIONS:END -->' > /dev/null 2>&1 && _ai_ok=1
+  extract_managed_block "${target_agents}" \
+    '<!-- PONYTAIL:MANAGED:START -->' '<!-- PONYTAIL:MANAGED:END -->' > /dev/null 2>&1 && _pony_ok=1
+
+  if { [ "${_has_ai}" -eq 1 ] && [ "${_ai_ok}" -eq 0 ]; } \
+    || { [ "${_has_pony}" -eq 1 ] && [ "${_pony_ok}" -eq 0 ]; }; then
+    die "Owned AGENTS.md (${label}) has malformed managed markers; use --force to refresh"
+  fi
+
+  if [ "${_ai_ok}" -eq 1 ] || [ "${_pony_ok}" -eq 1 ] \
+    || [ "$(azg_ownership_get "${own_key}")" = "true" ]; then
+    local agents_sync_tmp="${target_agents}.azg.sync.tmp"
+    if ! cp "${target_agents}" "${agents_sync_tmp}"; then
+      [ -f "${agents_sync_tmp}" ] && rm "${agents_sync_tmp}"
+      die "Failed to prepare AGENTS.md (${label}) sync temporary"
+    fi
+    if [ "${_ai_ok}" -eq 0 ]; then
+      if [ "${_pony_ok}" -eq 1 ]; then
+        :
+      else
+        _migrate_agent_instruction_markers "${agents_sync_tmp}" || {
+          [ -f "${agents_sync_tmp}" ] && rm "${agents_sync_tmp}"
+          die "Owned AGENTS.md (${label}) lacks migratable agent-instruction markers; use --force to refresh"
+        }
+      fi
+    fi
+    local new_agent_instructions
+    new_agent_instructions="$(extract_managed_block "${template_agents}" \
+      '<!-- AZG:AGENT-INSTRUCTIONS:START -->' \
+      '<!-- AZG:AGENT-INSTRUCTIONS:END -->')" || {
+      [ -f "${agents_sync_tmp}" ] && rm "${agents_sync_tmp}"
+      die "Failed to extract AGENTS.md agent-instruction block"
+    }
+    if grep -q '<!-- PONYTAIL:MANAGED:START -->' "${agents_sync_tmp}" 2>/dev/null; then
+      remove_managed_block "${agents_sync_tmp}" \
+        "<!-- PONYTAIL:MANAGED:START -->" "<!-- PONYTAIL:MANAGED:END -->" || {
+        [ -f "${agents_sync_tmp}" ] && rm "${agents_sync_tmp}"
+        die "Failed to remove legacy PONYTAIL block from AGENTS.md (${label})"
+      }
+    fi
+    if extract_managed_block "${agents_sync_tmp}" \
+      '<!-- AZG:AGENT-INSTRUCTIONS:START -->' \
+      '<!-- AZG:AGENT-INSTRUCTIONS:END -->' > /dev/null 2>&1; then
+      if ! replace_managed_block "${agents_sync_tmp}" \
+        "<!-- AZG:AGENT-INSTRUCTIONS:START -->" \
+        "<!-- AZG:AGENT-INSTRUCTIONS:END -->" "${new_agent_instructions}"; then
+        [ -f "${agents_sync_tmp}" ] && rm "${agents_sync_tmp}"
+        die "Failed to update AGENTS.md (${label}) agent-instruction block"
+      fi
+    else
+      {
+        printf '\n'
+        printf '%s\n' '<!-- AZG:AGENT-INSTRUCTIONS:START -->'
+        printf '%s\n' "${new_agent_instructions}"
+        printf '%s\n' '<!-- AZG:AGENT-INSTRUCTIONS:END -->'
+      } >>"${agents_sync_tmp}"
+    fi
+    if ! atomic_copy "${agents_sync_tmp}" "${target_agents}"; then
+      [ -f "${agents_sync_tmp}" ] && rm "${agents_sync_tmp}"
+      die "Failed to install synchronized AGENTS.md (${label})"
+    fi
+    [ -f "${agents_sync_tmp}" ] && rm "${agents_sync_tmp}"
+    azg_ownership_set_flag "${own_key}" true
+    ok "Updated: AGENTS.md managed blocks (${label})"
+  else
+    warn "Foreign AGENTS.md (${label}, no AZG:AGENT-INSTRUCTIONS markers) — skipping (use --force to overwrite)"
+  fi
+}
+
+_reconcile_skill_ownership() {
+  local own_path
+  own_path="$(azg_ownership_path)"
+  [ -f "${own_path}" ] || return 0
+
+  local pair list_key dir owned_sk
+  for pair in \
+    "skills:${AZG_GLOBAL_SKILLS_DIR}" \
+    "cursor_skills:${AZG_CURSOR_SKILLS_DIR}" \
+    "codex_skills:${AZG_CODEX_SKILLS_DIR}"; do
+    list_key="${pair%%:*}"
+    dir="${pair#*:}"
+    while IFS= read -r owned_sk; do
+      [ -n "${owned_sk}" ] || continue
+      if [ ! -d "${dir}/${owned_sk}" ]; then
+        azg_ownership_list_remove "${list_key}" "${owned_sk}"
+      fi
+    done <<EOF
+$(jq -r --arg k "${list_key}" '.[$k][]? // empty' "${own_path}" | tr -d '\r')
+EOF
+  done
+}
+
 cmd_setup() {
   local dry_run=0
   local force=0
@@ -311,6 +448,7 @@ cmd_setup() {
   if [ -d "${vendor_base_dir}" ]; then
     new_stamp="$(find "${vendor_base_dir}" -name "VENDOR.lock" -exec grep "^commit:" {} + | sort)"
     new_stamp="version: ${AZG_VERSION}
+targets: gemini,cursor,codex
 ${new_stamp}
 active: ${active_skills}"
   fi
@@ -330,8 +468,10 @@ active: ${active_skills}"
     info "  create dir : ${AZG_GLOBAL_SKILLS_DIR}"
     info "  create dir : ${AZG_CURSOR_SKILLS_DIR}"
     info "  create dir : ${AZG_CURSOR_RULES_DIR}"
+    info "  create dir : ${AZG_CODEX_SKILLS_DIR}"
     info "  copy file  : ${template_mcp} → ${AZG_GLOBAL_MCP_CONFIG}"
     info "  copy file  : ${template_agents} → ${AZG_GLOBAL_AGENTS}"
+    info "  copy file  : ${template_agents} → ${AZG_CODEX_AGENTS}"
     info "  render file : Cursor rules from ${template_agents} → ${AZG_CURSOR_RULES_DIR}/azg-*.mdc"
 
     if [ "${skip_sync}" -eq 1 ]; then
@@ -345,6 +485,7 @@ active: ${active_skills}"
           local category_dir="${sinfo%% *}"
           info "  copy skill : ${category_dir}/${skill_name} → ${AZG_GLOBAL_SKILLS_DIR}/${skill_name}/"
           info "  copy skill : ${category_dir}/${skill_name} → ${AZG_CURSOR_SKILLS_DIR}/${skill_name}/"
+          info "  copy skill : ${category_dir}/${skill_name} → ${AZG_CODEX_SKILLS_DIR}/${skill_name}/"
         done
       elif [ -d "${vendor_base_dir}" ]; then
         for vendor_root in "${vendor_base_dir}"/*/; do
@@ -359,6 +500,7 @@ active: ${active_skills}"
               skill_name="$(basename "${skill_dir}")"
               info "  copy skill : ${skill_dir} → ${AZG_GLOBAL_SKILLS_DIR}/${skill_name}/"
               info "  copy skill : ${skill_dir} → ${AZG_CURSOR_SKILLS_DIR}/${skill_name}/"
+              info "  copy skill : ${skill_dir} → ${AZG_CODEX_SKILLS_DIR}/${skill_name}/"
             done
           done
         done
@@ -375,6 +517,7 @@ active: ${active_skills}"
         azg_skill_name="$(basename "${skill_dir}")"
         info "  copy azg skill : ${skill_dir} → ${AZG_GLOBAL_SKILLS_DIR}/${azg_skill_name}/"
         info "  copy azg skill : ${skill_dir} → ${AZG_CURSOR_SKILLS_DIR}/${azg_skill_name}/"
+        info "  copy azg skill : ${skill_dir} → ${AZG_CODEX_SKILLS_DIR}/${azg_skill_name}/"
       done
     else
       info "  (no first-party azg skills at ${azg_skills_dir})"
@@ -418,102 +561,8 @@ active: ${active_skills}"
     ok "Installed: mcp_config.json"
   fi
 
-  if [ ! -f "${AZG_GLOBAL_AGENTS}" ]; then
-    ensure_dir "$(dirname "${AZG_GLOBAL_AGENTS}")"
-    atomic_copy "${template_agents}" "${AZG_GLOBAL_AGENTS}"
-    azg_ownership_set_flag agents true
-    ok "Installed: AGENTS.md (global)"
-  elif [ "${force}" -eq 1 ]; then
-    cp "${AZG_GLOBAL_AGENTS}" "${AZG_GLOBAL_AGENTS}.bak"
-    atomic_copy "${template_agents}" "${AZG_GLOBAL_AGENTS}"
-    azg_ownership_set_flag agents true
-    ok "Installed: AGENTS.md (global, forced; backup saved to .bak)"
-  elif diff -q "${template_agents}" "${AZG_GLOBAL_AGENTS}" > /dev/null 2>&1; then
-    info "AGENTS.md already up-to-date, skipping"
-    azg_ownership_set_flag agents true
-  else
-    # Owned / azg-marked AGENTS: sync AGENT-INSTRUCTIONS; strip legacy PONYTAIL if present
-    local _has_ai=0 _has_pony=0 _ai_ok=0 _pony_ok=0
-    grep -q '<!-- AZG:AGENT-INSTRUCTIONS:' "${AZG_GLOBAL_AGENTS}" 2>/dev/null && _has_ai=1
-    grep -q '<!-- PONYTAIL:MANAGED:' "${AZG_GLOBAL_AGENTS}" 2>/dev/null && _has_pony=1
-    extract_managed_block "${AZG_GLOBAL_AGENTS}" \
-      '<!-- AZG:AGENT-INSTRUCTIONS:START -->' '<!-- AZG:AGENT-INSTRUCTIONS:END -->' > /dev/null 2>&1 && _ai_ok=1
-    extract_managed_block "${AZG_GLOBAL_AGENTS}" \
-      '<!-- PONYTAIL:MANAGED:START -->' '<!-- PONYTAIL:MANAGED:END -->' > /dev/null 2>&1 && _pony_ok=1
-    if { [ "${_has_ai}" -eq 1 ] && [ "${_ai_ok}" -eq 0 ]; } \
-      || { [ "${_has_pony}" -eq 1 ] && [ "${_pony_ok}" -eq 0 ]; }; then
-      die "Owned AGENTS.md has malformed managed markers; use --force to refresh"
-    fi
-    if [ "${_ai_ok}" -eq 1 ] || [ "${_pony_ok}" -eq 1 ] \
-      || [ "$(azg_ownership_get agents)" = "true" ]; then
-      local agents_sync_tmp="${AZG_GLOBAL_AGENTS}.azg.sync.tmp"
-      if ! cp "${AZG_GLOBAL_AGENTS}" "${agents_sync_tmp}"; then
-        rm -f "${agents_sync_tmp}"
-        die "Failed to prepare AGENTS.md sync temporary"
-      fi
-      if [ "${_ai_ok}" -eq 0 ]; then
-        if [ "${_pony_ok}" -eq 1 ]; then
-          # Legacy owned file: strip pony then append AGENT-INSTRUCTIONS
-          :
-        else
-          _migrate_agent_instruction_markers "${agents_sync_tmp}" || {
-            rm -f "${agents_sync_tmp}"
-            die "Owned AGENTS.md lacks migratable agent-instruction markers; use --force to refresh"
-          }
-        fi
-      fi
-      local new_agent_instructions
-      new_agent_instructions="$(extract_managed_block "${template_agents}" \
-        '<!-- AZG:AGENT-INSTRUCTIONS:START -->' \
-        '<!-- AZG:AGENT-INSTRUCTIONS:END -->')" || {
-        rm -f "${agents_sync_tmp}"
-        die "Failed to extract AGENTS.md agent-instruction block"
-      }
-      # Strip retired always-on ponytail (ADR 0015)
-      if grep -q '<!-- PONYTAIL:MANAGED:START -->' "${agents_sync_tmp}" 2>/dev/null; then
-        remove_managed_block "${agents_sync_tmp}" \
-          "<!-- PONYTAIL:MANAGED:START -->" "<!-- PONYTAIL:MANAGED:END -->" || {
-          rm -f "${agents_sync_tmp}"
-          die "Failed to remove legacy PONYTAIL block from AGENTS.md"
-        }
-      fi
-      if extract_managed_block "${agents_sync_tmp}" \
-        '<!-- AZG:AGENT-INSTRUCTIONS:START -->' \
-        '<!-- AZG:AGENT-INSTRUCTIONS:END -->' > /dev/null 2>&1; then
-        if ! replace_managed_block "${agents_sync_tmp}" \
-          "<!-- AZG:AGENT-INSTRUCTIONS:START -->" \
-          "<!-- AZG:AGENT-INSTRUCTIONS:END -->" "${new_agent_instructions}"; then
-          rm -f "${agents_sync_tmp}"
-          die "Failed to update AGENTS.md agent-instruction block"
-        fi
-      else
-        # No instructions block left after strip — append template block
-        {
-          printf '\n'
-          printf '%s\n' '<!-- AZG:AGENT-INSTRUCTIONS:START -->'
-          printf '%s\n' "${new_agent_instructions}"
-          printf '%s\n' '<!-- AZG:AGENT-INSTRUCTIONS:END -->'
-        } >>"${agents_sync_tmp}"
-      fi
-      if ! atomic_copy "${agents_sync_tmp}" "${AZG_GLOBAL_AGENTS}"; then
-        rm -f "${agents_sync_tmp}"
-        die "Failed to install synchronized AGENTS.md"
-      fi
-      rm -f "${agents_sync_tmp}"
-      azg_ownership_set_flag agents true
-      ok "Updated: AGENTS.md managed blocks (global)"
-    elif [ "$(azg_ownership_get agents)" = "true" ]; then
-      if grep -q '<!-- AZG:AGENT-INSTRUCTIONS:' "${AZG_GLOBAL_AGENTS}" ||
-        grep -q '<!-- PONYTAIL:MANAGED:' "${AZG_GLOBAL_AGENTS}"; then
-        die "Owned AGENTS.md has malformed managed markers; use --force to refresh"
-      fi
-      cp "${AZG_GLOBAL_AGENTS}" "${AZG_GLOBAL_AGENTS}.bak"
-      atomic_copy "${template_agents}" "${AZG_GLOBAL_AGENTS}"
-      ok "Installed: AGENTS.md (global, owned file refreshed; backup .bak)"
-    else
-      warn "Foreign AGENTS.md (no AZG:AGENT-INSTRUCTIONS markers) — skipping (use --force to overwrite)"
-    fi
-  fi
+  _sync_global_agents_file "${AZG_GLOBAL_AGENTS}" "agents" "global" "${force}" "${template_agents}"
+  _sync_global_agents_file "${AZG_CODEX_AGENTS}" "codex_agents" "Codex global" "${force}" "${template_agents}"
 
   local template_statusline="${AZG_ROOT}/templates/global/statusline.sh"
   local statusline_path="${AZG_GLOBAL_DIR}/statusline.sh"
@@ -559,9 +608,11 @@ active: ${active_skills}"
   local skills_copied=0
   local skills_pruned=0
   local cursor_skills_copied=0
+  local codex_skills_copied=0
 
   ensure_dir "${AZG_CURSOR_SKILLS_DIR}"
   ensure_dir "${AZG_CURSOR_RULES_DIR}"
+  ensure_dir "${AZG_CODEX_SKILLS_DIR}"
 
   if [ "${skip_sync}" -eq 1 ]; then
     info "Smart Sync: VENDOR.lock commits unchanged. Skipping global skill sync."
@@ -575,7 +626,7 @@ active: ${active_skills}"
         local vendor_name="${sinfo##* }"
         _install_skill_pair "${skill_name}" "${category_dir}" \
           "${template_global}/skills/overlay/${vendor_name}" "${force}" \
-          skills_copied cursor_skills_copied
+          skills_copied cursor_skills_copied codex_skills_copied
       done
     else
       for vendor_root in "${vendor_base_dir}"/*/; do
@@ -592,7 +643,7 @@ active: ${active_skills}"
 
             _install_skill_pair "${skill_name}" "${category_dir}" \
               "${template_global}/skills/overlay/${vendor_name}" "${force}" \
-              skills_copied cursor_skills_copied
+              skills_copied cursor_skills_copied codex_skills_copied
           done
         done
       done
@@ -612,6 +663,11 @@ active: ${active_skills}"
       skills_pruned \
       "${active_skills}"
 
+    _prune_codex_skills \
+      "${AZG_CODEX_SKILLS_DIR}" \
+      skills_pruned \
+      "${active_skills}"
+
     if [ -n "${new_stamp}" ]; then
       printf "%s\n" "${new_stamp}" > "${current_stamp_file}"
     fi
@@ -624,6 +680,7 @@ active: ${active_skills}"
   # templates/global/skills/azg/; prune leftover parked names not in that tree.
   local azg_skills_copied=0
   local azg_cursor_skills_copied=0
+  local azg_codex_skills_copied=0
   if [ -d "${azg_skills_dir}" ]; then
     if [ ! -f "${azg_overlay_dir}/_shared/ANTIGRAVITY-NOTE.md.tmpl" ]; then
       die "azg skill overlay missing: ${azg_overlay_dir}/_shared/ANTIGRAVITY-NOTE.md.tmpl"
@@ -635,7 +692,7 @@ active: ${active_skills}"
       azg_skill_name="$(basename "${azg_skill_dir}")"
       _install_skill_pair "${azg_skill_name}" "${azg_skills_dir}" \
         "${azg_overlay_dir}" "${force}" \
-        azg_skills_copied azg_cursor_skills_copied
+        azg_skills_copied azg_cursor_skills_copied azg_codex_skills_copied
     done
   fi
   local parked_sk
@@ -647,17 +704,26 @@ active: ${active_skills}"
       && { [ -f "${AZG_CURSOR_SKILLS_DIR}/${parked_sk}/AZG-OWNED.md" ] \
         || azg_ownership_list_owns cursor_skills "${parked_sk}"; }; then
       # DESTRUCTIVE: remove retired distill skill from Cursor
-      rm -rf "${AZG_CURSOR_SKILLS_DIR}/${parked_sk}"
+      find "${AZG_CURSOR_SKILLS_DIR}/${parked_sk}" -delete
       azg_ownership_list_remove cursor_skills "${parked_sk}"
+    fi
+    if [ -d "${AZG_CODEX_SKILLS_DIR}/${parked_sk}" ] \
+      && { [ -f "${AZG_CODEX_SKILLS_DIR}/${parked_sk}/AZG-OWNED.md" ] \
+        || azg_ownership_list_owns codex_skills "${parked_sk}"; }; then
+      # DESTRUCTIVE: remove retired distill skill from Codex
+      find "${AZG_CODEX_SKILLS_DIR}/${parked_sk}" -delete
+      azg_ownership_list_remove codex_skills "${parked_sk}"
     fi
     if [ -d "${AZG_GLOBAL_SKILLS_DIR}/${parked_sk}" ] \
       && { [ -f "${AZG_GLOBAL_SKILLS_DIR}/${parked_sk}/ANTIGRAVITY-NOTE.md" ] \
         || azg_ownership_list_owns skills "${parked_sk}"; }; then
       # DESTRUCTIVE: remove retired distill skill from Gemini
-      rm -rf "${AZG_GLOBAL_SKILLS_DIR}/${parked_sk}"
+      find "${AZG_GLOBAL_SKILLS_DIR}/${parked_sk}" -delete
       azg_ownership_list_remove skills "${parked_sk}"
     fi
   done
+
+  _reconcile_skill_ownership
 
   # Cursor azg-owned global rules (foreign-safe: only azg-*.mdc)
   local cursor_rules_installed=0
@@ -702,13 +768,13 @@ EOF
   local _sum_skills=""
   if [ "${skip_sync}" -eq 1 ]; then
     _sum_skills="vendor skills up-to-date (smart sync)"
-  elif [ "${skills_copied}" -gt 0 ] || [ "${cursor_skills_copied}" -gt 0 ]; then
-    _sum_skills="${skills_copied} Gemini vendor skill(s), ${cursor_skills_copied} Cursor vendor skill(s) installed"
+  elif [ "${skills_copied}" -gt 0 ] || [ "${cursor_skills_copied}" -gt 0 ] || [ "${codex_skills_copied}" -gt 0 ]; then
+    _sum_skills="${skills_copied} Gemini vendor skill(s), ${cursor_skills_copied} Cursor vendor skill(s), ${codex_skills_copied} Codex vendor skill(s) installed"
   else
     _sum_skills="no vendor skills to install (run 'azg update --vendor' to vendor skills)"
   fi
-  if [ "${azg_skills_copied}" -gt 0 ] || [ "${azg_cursor_skills_copied}" -gt 0 ]; then
-    _sum_skills="${_sum_skills}, ${azg_skills_copied} Gemini azg skill(s), ${azg_cursor_skills_copied} Cursor azg skill(s)"
+  if [ "${azg_skills_copied}" -gt 0 ] || [ "${azg_cursor_skills_copied}" -gt 0 ] || [ "${azg_codex_skills_copied}" -gt 0 ]; then
+    _sum_skills="${_sum_skills}, ${azg_skills_copied} Gemini azg skill(s), ${azg_cursor_skills_copied} Cursor azg skill(s), ${azg_codex_skills_copied} Codex azg skill(s)"
   fi
   [ "${skills_pruned}" -gt 0 ] && _sum_skills="${_sum_skills}, ${skills_pruned} removed (deleted/inactive)"
   [ "${cursor_rules_installed}" -gt 0 ] && _sum_skills="${_sum_skills}, ${cursor_rules_installed} Cursor rule(s)"
@@ -720,6 +786,8 @@ EOF
   info "Global config: ${AZG_GLOBAL_DIR}"
   info "Cursor skills: ${AZG_CURSOR_SKILLS_DIR}"
   info "Cursor rules: ${AZG_CURSOR_RULES_DIR}"
+  info "Codex config: ${AZG_CODEX_AGENTS}"
+  info "Codex skills: ${AZG_CODEX_SKILLS_DIR}"
 }
 
 cmd_skill() {

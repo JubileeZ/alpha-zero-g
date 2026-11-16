@@ -10,14 +10,14 @@
 
 | Area | Path | Notes |
 |------|------|-------|
-| CLI | `azg`, `lib/` | setup (curated active core incl. `retro` + transitive deps, excl. absorbed `setup-matt-pocock-skills`; stamps `${AZG_GLOBAL_DIR}/version`), skill list/enable/disable, packet [list/close/prune], new, apply (refreshes AZG-owned skills/hooks/rules + `azg-harness-version`), update (warns on device drift; `--vendor`), selective uninstall; **`azg_python`** |
-| Statusline | `templates/global/statusline.sh` | Adaptive single-line statusline; 5-cell pill active quota gauge (`▰▰▰▰▱`), clean text context, muted `│` separators, ✦ model symbol, dynamic multi-quota discovery (`argon`, `gemini`, `Other`), active-first cluster, pace-aware & splurge weekly surfacing (ADR 0001) |
+| CLI | `azg`, `lib/` | setup (curated active core incl. `retro` + transitive deps, excl. absorbed `setup-matt-pocock-skills`; 1:1:1 parity across Gemini, Cursor, Codex; stamps `${AZG_GLOBAL_DIR}/version`), skill list/enable/disable, packet [list/close/prune], new, apply (refreshes AZG-owned skills/hooks/rules + `azg-harness-version` + foreign-safe `.git/hooks/pre-commit`), update (warns on device drift; `--vendor`), selective uninstall; **`azg_python`**; CachyOS/Arch (`pacman`/`paru`), WSL2/Git Bash, macOS OS detection |
+| Statusline | `templates/global/statusline.sh` | Adaptive single-line statusline; 5-cell pill active quota gauge (`▰▰▰▰▱`), clean text context, muted `│` separators, ✦ model symbol, dynamic multi-quota discovery (`argon`, `gemini`, `Other`), active-first cluster, pace-aware & splurge weekly surfacing (ADR 0001); cross-platform `md5sum`/`md5`/`cksum` hash |
 | Skills Catalog | `templates/global/skills/vendor/` | `mattpocock-skills` only (VENDOR.lock pin `49dd158`; adds `implement-spec`, `pr`, `retro`; removes `resolving-merge-conflicts`; catalog-only by default) |
-| Active Skills Manifest | `${AZG_GLOBAL_DIR}/azg-skills.json` | Declarative active set; 1:1 `~/.gemini/config/skills/` and `~/.cursor/skills/` |
-| Ownership | `azg-ownership.json` under global dir | ADR 0008 |
-| Checkpoint | commit-gate at `git commit` | Runs `tests/verify.sh` (incl. non-fatal device version drift warning) + `.agents/work-packets/*.md` safety + finished-packet cleanup & single active packet invariant (ADR 0025); Work Packets opt-in for handoffs (ADR 0026). Stop/PreCompact **retired**. Cursor wires `block-destructive-ops` on `beforeShellExecution` (was agy-only) |
+| Active Skills Manifest | `${AZG_GLOBAL_DIR}/azg-skills.json` | Declarative active set; 1:1:1 `~/.gemini/config/skills/`, `~/.cursor/skills/`, and `~/.codex/skills/` |
+| Ownership | `azg-ownership.json` under global dir | ADR 0008 (tracks Gemini, Cursor, and Codex owned files/skills; reconciles missing entries on `setup`) |
+| Checkpoint | commit-gate at `git commit` | Runs `tests/verify.sh` (incl. non-fatal device version drift warning) + `.agents/work-packets/*.md` safety + finished-packet cleanup & single active packet invariant (ADR 0025); Work Packets opt-in for handoffs (ADR 0026). Wired via `.agents/hooks.json`, `.cursor/hooks.json` (`beforeShellExecution`), and `.git/hooks/pre-commit` (Codex / CLI). Stop/PreCompact **retired**. |
 | Cursor hook launch | `.cursor/hooks/run-hook.cmd` | Polyglot; **must be executable on Unix** (`100755`); hooks.json cites basename only |
-| Cursor device setup | `azg setup` → `~/.cursor/skills` + rendered `azg-*.mdc` | ADR 0008; marker validation hard-fails; foreign-safe |
+| Multi-IDE device setup | `azg setup` → `~/.gemini/config/` + `~/.cursor/` + `~/.codex/` | ADR 0008; Cursor + Codex skills (`AZG-OWNED.md`; skips `skills-cursor`/`.system`), rendered `azg-*.mdc`, shared global `AGENTS.md` (`AZG:AGENT-INSTRUCTIONS` markers); marker validation hard-fails; foreign-safe |
 | Candidate slot | `templates/candidates/` | Empty after v2 promote (ADR 0021). Live Device Setup = Principles v2 |
 | Azg-owned skills | `templates/global/skills/azg/` | `azg-domain-data-analysis` + `azg-domain-research`. `judge`/`orchestrate` deferred |
 | Evaluation Suite | `evals/traps/scenarios/` + `score_outcome.py` + runners + docker | ADR 0012+0013 machinery; **0019** Behavior Corpus |

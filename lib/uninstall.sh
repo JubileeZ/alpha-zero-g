@@ -32,22 +32,40 @@ cmd_uninstall() {
     fi
   fi
 
-  # Cursor skills: AZG-OWNED.md or listed in cursor_skills — never skills-cursor
-  if [ -d "${AZG_CURSOR_SKILLS_DIR}" ]; then
-    local cskill_dir cskill_name
-    for cskill_dir in "${AZG_CURSOR_SKILLS_DIR}"/*/; do
-      [ -d "${cskill_dir}" ] || continue
-      cskill_name="$(basename "${cskill_dir}")"
-      if [ -f "${cskill_dir}/AZG-OWNED.md" ] || azg_ownership_list_owns cursor_skills "${cskill_name}"; then
-        # DESTRUCTIVE: remove azg-owned Cursor skill only
-        rm -rf "${cskill_dir}"
-        ok "Removed Cursor skill: ${cskill_name}"
+  _uninstall_plain_skills() {
+    local skills_dir="${1}"
+    local own_key="${2}"
+    local ide_label="${3}"
+    local prune_empty="${4:-0}"
+    [ -d "${skills_dir}" ] || return 0
+    local skill_dir skill_name
+    for skill_dir in "${skills_dir}"/*/; do
+      [ -d "${skill_dir}" ] || continue
+      skill_name="$(basename "${skill_dir}")"
+      if [ "${skill_name}" = ".system" ] || [ "${skill_name}" = "skills-cursor" ]; then
+        continue
+      fi
+      if [ -f "${skill_dir}/AZG-OWNED.md" ] || azg_ownership_list_owns "${own_key}" "${skill_name}"; then
+        # DESTRUCTIVE: remove azg-owned skill only
+        find "${skill_dir}" -delete
+        ok "Removed ${ide_label} skill: ${skill_name}"
         removed=1
       else
-        info "Leaving foreign Cursor skill: ${cskill_name}"
+        info "Leaving foreign ${ide_label} skill: ${skill_name}"
       fi
     done
-  fi
+    if [ "${prune_empty}" -eq 1 ] && [ -d "${skills_dir}" ] && [ -z "$(ls -A "${skills_dir}" 2>/dev/null || true)" ]; then
+      rmdir "${skills_dir}" 2>/dev/null || true
+      ok "Removed empty: ${skills_dir}"
+      removed=1
+    fi
+  }
+
+  # Cursor skills: AZG-OWNED.md or listed in cursor_skills — never skills-cursor
+  _uninstall_plain_skills "${AZG_CURSOR_SKILLS_DIR}" "cursor_skills" "Cursor" 0
+
+  # Codex skills: AZG-OWNED.md or listed in codex_skills — never .system
+  _uninstall_plain_skills "${AZG_CODEX_SKILLS_DIR}" "codex_skills" "Codex" 1
 
   # Cursor rules: only owned azg-*.mdc entries — never wipe rules dir
   if [ -d "${AZG_CURSOR_RULES_DIR}" ]; then
@@ -77,17 +95,24 @@ cmd_uninstall() {
     fi
   fi
 
-  # AGENTS: owned flag or managed markers
-  if [ -f "${AZG_GLOBAL_AGENTS}" ]; then
-    if [ "$(azg_ownership_get agents)" = "true" ] || grep -q '<!-- AZG:AGENT-INSTRUCTIONS:START -->' "${AZG_GLOBAL_AGENTS}" 2>/dev/null \
-      || grep -q '<!-- PONYTAIL:MANAGED:START -->' "${AZG_GLOBAL_AGENTS}" 2>/dev/null; then
-      rm -f "${AZG_GLOBAL_AGENTS}"
-      ok "Removed: ${AZG_GLOBAL_AGENTS}"
+  _uninstall_agents_file() {
+    local target_agents="${1}"
+    local own_key="${2}"
+    local label="${3}"
+    [ -f "${target_agents}" ] || return 0
+    if [ "$(azg_ownership_get "${own_key}")" = "true" ] || grep -q '<!-- AZG:AGENT-INSTRUCTIONS:START -->' "${target_agents}" 2>/dev/null \
+      || grep -q '<!-- PONYTAIL:MANAGED:START -->' "${target_agents}" 2>/dev/null; then
+      rm "${target_agents}"
+      ok "Removed: ${target_agents}"
       removed=1
     else
-      info "Leaving foreign AGENTS.md"
+      info "Leaving foreign ${label}"
     fi
-  fi
+  }
+
+  # AGENTS: owned flag or managed markers (Antigravity + Codex)
+  _uninstall_agents_file "${AZG_GLOBAL_AGENTS}" "agents" "AGENTS.md"
+  _uninstall_agents_file "${AZG_CODEX_AGENTS}" "codex_agents" "Codex AGENTS.md"
 
   # azg home dir (statusline, settings, ownership, stamp)
   if [ -d "${AZG_GLOBAL_DIR}" ]; then

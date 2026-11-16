@@ -8,12 +8,12 @@
 
 ## 1. What Alpha-Zero-G is
 
-Alpha-Zero-G is an **outer agent harness** installer and template system. It does **not** replace IDE agent loops (Cursor, Antigravity `agy`). It ships **repo + global configuration** so solo developers and small teams produce reliable agent output across **Windows, macOS, and Linux**, using **Cursor and/or Antigravity**.
+Alpha-Zero-G is an **outer agent harness** installer and template system. It does **not** replace IDE/CLI agent loops (Antigravity `agy`, Cursor, ChatGPT/Codex). It ships **repo + global configuration** so solo developers and small teams produce reliable agent output across **Windows** (Git Bash / WSL2), **macOS**, and **Linux** (including **CachyOS** / Arch), using **Antigravity, Cursor, and/or ChatGPT/Codex**.
 
 | Layer | Owner | Alpha-Zero-G provides |
 |-------|--------|---------------------|
-| Inner harness | IDE vendor | Nothing — use built-in tools, indexing, models |
-| Outer harness | Alpha-Zero-G | Always-on principles, deterministic hooks, curated skills sync, work-state memory, verification gates |
+| Inner harness | IDE / CLI vendor | Nothing — use built-in tools, indexing, models |
+| Outer harness | Alpha-Zero-G | Always-on principles, deterministic hooks (IDE + Git `pre-commit`), curated skills sync, work-state memory, verification gates |
 
 **Product shape:** `templates/` is the single source of truth. Users get harness files via:
 
@@ -30,7 +30,7 @@ Both paths consume `templates/project/`.
 |------------|----------|
 | Token budget | Compact always-on global rules (~31 lines Principles Treatment v2) + thin project `AGENTS.md` managed block; on-demand skills; `gh` CLI over MCP by default |
 | Multi-device | Git-synced project harness; global machine UX via `azg setup` + version drift warnings |
-| Multi-IDE | `AGENTS.md` cross-tool truth; `.agents/` Antigravity home; `.cursor/rules/` and `.cursor/hooks/` thin Cursor adapters; 1:1 skill parity |
+| Multi-IDE / CLI | `AGENTS.md` cross-tool truth; `.agents/` Antigravity home; `.cursor/rules/` and `.cursor/hooks/` thin Cursor adapters; `~/.codex/AGENTS.md`, `~/.codex/skills/`, and `.git/hooks/pre-commit` for ChatGPT/Codex; 1:1:1 skill parity |
 | No GitHub required for work state | Filesystem layers (`ROADMAP.md`, `docs/agents/current-state.md`, opt-in Work Packets) always work; GitHub is default **adapter** only |
 
 ---
@@ -64,9 +64,9 @@ cd existing-repo && azg apply --tracker github
 
 | Global (`azg setup`) | Project (git repo) |
 |----------------------|--------------------|
-| `~/.gemini/config/AGENTS.md` (Principles Treatment v2 + cleanup + telegraphic) | Project `AGENTS.md` managed block (`azg-harness-version` stamped) |
+| `~/.gemini/config/AGENTS.md` + `~/.codex/AGENTS.md` (Principles Treatment v2 + cleanup + telegraphic) | Project `AGENTS.md` managed block (`azg-harness-version` stamped) |
 | `~/.cursor/rules/azg-agent-instructions.mdc` (rendered from global `AGENTS.md` block) | `.agents/hooks.json` + `.agents/hooks/*.sh` |
-| Active vendored + `azg-domain-*` skills → `~/.gemini/config/skills/` & `~/.cursor/skills/` | `.cursor/rules/*.mdc` + `.cursor/hooks.json` + `.cursor/hooks/*` |
+| Active vendored + `azg-domain-*` skills → `~/.gemini/config/skills/`, `~/.cursor/skills/`, & `~/.codex/skills/` | `.cursor/rules/*.mdc` + `.cursor/hooks.json` + `.cursor/hooks/*` + `.git/hooks/pre-commit` |
 | `${AZG_GLOBAL_DIR}/azg-skills.json`, `azg-ownership.json`, `statusline.sh`, `settings.json`, `version` | `docs/agents/*` work-state & adapters, `ROADMAP.md`, opt-in `.agents/work-packets/` |
 | `~/.gemini/config/mcp_config.json` stub (`gh` default; commented read-only GitHub MCP) | `tests/verify.sh` + `tests/test-harness.sh` |
 
@@ -130,7 +130,7 @@ tests/
 | Hook | Event | Purpose |
 |------|-------|---------|
 | `block-destructive-ops.sh` | Antigravity `PreToolUse` / Cursor `beforeShellExecution` | Block `rm -rf` root/home, force-push, reset `--hard`, hook self-modification, and non-markdown files or script execution in `.agents/work-packets/` |
-| `commit-gate.sh` / `commit-verify.sh` | `git commit` | Block unless `tests/verify.sh` passes, `.agents/work-packets/` contains only `*.md` files, <=1 active `Status: In Progress` packet exists (ADR 0025), and no finished Work Packet, finished `task.md`, or stray `implementation_plan.md` / `walkthrough.md` remains |
+| `commit-gate.sh` / `commit-verify.sh` / `.git/hooks/pre-commit` | `git commit` (Antigravity / Cursor / Codex & CLI) | Block unless `tests/verify.sh` passes, `.agents/work-packets/` contains only `*.md` files, <=1 active `Status: In Progress` packet exists (ADR 0025), and no finished Work Packet, finished `task.md`, or stray `implementation_plan.md` / `walkthrough.md` remains |
 
 Stop / PreCompact continuity hooks are **retired** (ADR 0022). Work Packets are **opt-in** for multi-session / Device Handoff rather than mandatory on every code commit (ADR 0026); when present, ADR 0025 metadata completion and single-active-packet checks apply.
 
@@ -173,9 +173,9 @@ Stop / PreCompact continuity hooks are **retired** (ADR 0022). Work Packets are 
 ```
 Maintainer:  azg update --vendor  →  refreshes templates/global/skills/vendor/*
 Device:      azg update           →  git pull Alpha-Zero-G; warns if device version != VERSION
-             azg setup            →  syncs global rules, skills, statusline, and writes ${AZG_GLOBAL_DIR}/version
+             azg setup            →  syncs global AGENTS.md/rules, skills (Antigravity/Cursor/Codex), statusline, and writes ${AZG_GLOBAL_DIR}/version
 Project:     azg apply --dry-run  →  previews project harness upgrades
-             azg apply            →  updates hooks, managed AGENTS.md block, skills, rules, verify.sh
+             azg apply            →  updates hooks (.agents, .cursor, .git/hooks/pre-commit), managed AGENTS.md block, skills, rules, verify.sh
              bash tests/verify.sh →  warns if repo azg-harness-version != device version
 ```
 

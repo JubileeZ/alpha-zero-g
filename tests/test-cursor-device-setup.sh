@@ -25,12 +25,14 @@ if [ -z "${SAMPLE_SKILL}" ]; then
   exit 1
 fi
 
-section "1. setup installs Cursor skill + AZG-OWNED.md; never skills-cursor"
+section "1. setup installs Cursor + Codex skills, AZG-OWNED.md, & shared AGENTS.md; never built-ins"
 
 # Pre-existing owned-style AGENTS (legacy ponytail + instructions) — setup must strip pony + refresh instructions
 mkdir -p "${TEMP_HOME}/.cursor/rules"
 mkdir -p "${TEMP_HOME}/.cursor/skills/my-foreign-skill"
 mkdir -p "${TEMP_HOME}/.cursor/skills-cursor/builtin-keep"
+mkdir -p "${TEMP_HOME}/.codex/skills/my-foreign-codex-skill"
+mkdir -p "${TEMP_HOME}/.codex/skills/.system/builtin-keep"
 mkdir -p "${TEMP_HOME}/.gemini/config"
 cat > "${TEMP_HOME}/.gemini/config/AGENTS.md" <<'EOF'
 <!-- PONYTAIL:MANAGED:START -->
@@ -41,10 +43,13 @@ cat > "${TEMP_HOME}/.gemini/config/AGENTS.md" <<'EOF'
 # AGENT INSTRUCTIONS: stale placeholder
 <!-- AZG:AGENT-INSTRUCTIONS:END -->
 EOF
+cp "${TEMP_HOME}/.gemini/config/AGENTS.md" "${TEMP_HOME}/.codex/AGENTS.md"
 printf '%s\n' '# foreign user rule' > "${TEMP_HOME}/.cursor/rules/user-preference.mdc"
 printf '%s\n' '# foreign azg-named rule' > "${TEMP_HOME}/.cursor/rules/azg-foreign.mdc"
 printf '%s\n' '# foreign skill' > "${TEMP_HOME}/.cursor/skills/my-foreign-skill/SKILL.md"
 printf '%s\n' '# builtin' > "${TEMP_HOME}/.cursor/skills-cursor/builtin-keep/SKILL.md"
+printf '%s\n' '# foreign codex skill' > "${TEMP_HOME}/.codex/skills/my-foreign-codex-skill/SKILL.md"
+printf '%s\n' '# codex builtin' > "${TEMP_HOME}/.codex/skills/.system/builtin-keep/SKILL.md"
 
 assert_exit "azg setup exits 0" 0 \
   env HOME="${TEMP_HOME}" AZG_ROOT="${TEMP_REPO}" "${TEMP_AZG}" setup
@@ -53,8 +58,14 @@ assert_file_exists "Cursor skill SKILL.md installed" \
   "${TEMP_HOME}/.cursor/skills/${SAMPLE_SKILL}/SKILL.md"
 assert_file_exists "Cursor skill has AZG-OWNED.md sentinel" \
   "${TEMP_HOME}/.cursor/skills/${SAMPLE_SKILL}/AZG-OWNED.md"
+assert_file_exists "Codex skill SKILL.md installed" \
+  "${TEMP_HOME}/.codex/skills/${SAMPLE_SKILL}/SKILL.md"
+assert_file_exists "Codex skill has AZG-OWNED.md sentinel" \
+  "${TEMP_HOME}/.codex/skills/${SAMPLE_SKILL}/AZG-OWNED.md"
 assert_file_exists "global AGENTS.md installed" \
   "${TEMP_HOME}/.gemini/config/AGENTS.md"
+assert_file_exists "Codex global AGENTS.md installed" \
+  "${TEMP_HOME}/.codex/AGENTS.md"
 assert_file_exists "azg-owned agent-instructions rule installed" \
   "${TEMP_HOME}/.cursor/rules/azg-agent-instructions.mdc"
 assert_file_not_exists "retired azg-ponytail.mdc not installed" \
@@ -103,6 +114,14 @@ else
   fail "global AGENTS.md body drifted from canonical source block"
 fi
 
+actual_codex_agent_instructions="$(awk '/<!-- AZG:AGENT-INSTRUCTIONS:START -->/{f=1; next} /<!-- AZG:AGENT-INSTRUCTIONS:END -->/{f=0; next} f {sub(/\r$/, ""); print}' \
+  "${TEMP_HOME}/.codex/AGENTS.md")"
+if [ "${actual_codex_agent_instructions}" = "${expected_agent_instructions}" ] && ! grep -q 'PONYTAIL:MANAGED' "${TEMP_HOME}/.codex/AGENTS.md"; then
+  pass "Codex global AGENTS.md body matches canonical source block without ponytail"
+else
+  fail "Codex global AGENTS.md drifted or retained ponytail"
+fi
+
 if [ -f "${TEMP_HOME}/.cursor/rules/user-preference.mdc" ] && grep -q 'foreign user rule' "${TEMP_HOME}/.cursor/rules/user-preference.mdc"; then
   pass "setup left foreign Cursor rule intact"
 else
@@ -126,12 +145,34 @@ else
   fail "setup disturbed ~/.cursor/skills-cursor"
 fi
 
-# Ownership lists cursor assets
+if [ -f "${TEMP_HOME}/.codex/skills/my-foreign-codex-skill/SKILL.md" ]; then
+  pass "setup left foreign Codex skill intact"
+else
+  fail "setup removed foreign Codex skill"
+fi
+
+if [ -f "${TEMP_HOME}/.codex/skills/.system/builtin-keep/SKILL.md" ]; then
+  pass "setup never wrote into ~/.codex/skills/.system (builtin preserved)"
+else
+  fail "setup disturbed ~/.codex/skills/.system"
+fi
+
+# Ownership lists cursor + codex assets
 OWN="${TEMP_HOME}/.gemini/antigravity-cli/azg-ownership.json"
 if [ -f "${OWN}" ] && jq -e --arg s "${SAMPLE_SKILL}" '(.cursor_skills // []) | index($s) != null' "${OWN}" >/dev/null; then
   pass "ownership lists cursor_skills entry for ${SAMPLE_SKILL}"
 else
   fail "ownership missing cursor_skills for ${SAMPLE_SKILL}"
+fi
+if [ -f "${OWN}" ] && jq -e --arg s "${SAMPLE_SKILL}" '(.codex_skills // []) | index($s) != null' "${OWN}" >/dev/null; then
+  pass "ownership lists codex_skills entry for ${SAMPLE_SKILL}"
+else
+  fail "ownership missing codex_skills for ${SAMPLE_SKILL}"
+fi
+if [ -f "${OWN}" ] && jq -e '.codex_agents == true' "${OWN}" >/dev/null; then
+  pass "ownership records codex_agents == true"
+else
+  fail "ownership missing codex_agents == true"
 fi
 if [ -f "${OWN}" ] && jq -e '(.cursor_rules // []) | index("azg-agent-instructions.mdc") != null' "${OWN}" >/dev/null; then
   pass "ownership lists cursor_rules azg-agent-instructions.mdc"
@@ -155,6 +196,8 @@ for azg_skill in azg-domain-research azg-domain-data-analysis; do
     "${TEMP_HOME}/.cursor/skills/${azg_skill}/SKILL.md"
   assert_file_exists "Gemini azg skill ${azg_skill} installed" \
     "${TEMP_HOME}/.gemini/config/skills/${azg_skill}/SKILL.md"
+  assert_file_exists "Codex azg skill ${azg_skill} installed" \
+    "${TEMP_HOME}/.codex/skills/${azg_skill}/SKILL.md"
 done
 
 if [ ! -d "${TEMP_REPO}/templates/global/skills/azg" ]; then
@@ -249,12 +292,20 @@ assert_exit "azg uninstall exits 0" 0 \
 
 assert_file_not_exists "uninstall removed owned Cursor skill" \
   "${TEMP_HOME}/.cursor/skills/${SAMPLE_SKILL}/SKILL.md"
+assert_file_not_exists "uninstall removed owned Codex skill" \
+  "${TEMP_HOME}/.codex/skills/${SAMPLE_SKILL}/SKILL.md"
 assert_file_not_exists "uninstall removed azg-method-refs (already parked)" \
   "${TEMP_HOME}/.cursor/skills/azg-method-refs/SKILL.md"
 assert_file_not_exists "uninstall removed azg-domain-research" \
   "${TEMP_HOME}/.cursor/skills/azg-domain-research/SKILL.md"
 assert_file_not_exists "uninstall removed azg-domain-data-analysis" \
   "${TEMP_HOME}/.cursor/skills/azg-domain-data-analysis/SKILL.md"
+assert_file_not_exists "uninstall removed Codex azg-domain-research" \
+  "${TEMP_HOME}/.codex/skills/azg-domain-research/SKILL.md"
+assert_file_not_exists "uninstall removed Codex azg-domain-data-analysis" \
+  "${TEMP_HOME}/.codex/skills/azg-domain-data-analysis/SKILL.md"
+assert_file_not_exists "uninstall removed Codex global AGENTS.md" \
+  "${TEMP_HOME}/.codex/AGENTS.md"
 assert_file_not_exists "uninstall removed azg-agent-instructions.mdc" \
   "${TEMP_HOME}/.cursor/rules/azg-agent-instructions.mdc"
 assert_file_not_exists "uninstall left no azg-ponytail.mdc" \
@@ -279,6 +330,16 @@ if [ -f "${TEMP_HOME}/.cursor/skills-cursor/builtin-keep/SKILL.md" ]; then
   pass "uninstall left skills-cursor alone"
 else
   fail "uninstall touched skills-cursor"
+fi
+if [ -f "${TEMP_HOME}/.codex/skills/my-foreign-codex-skill/SKILL.md" ]; then
+  pass "uninstall left foreign Codex skill"
+else
+  fail "uninstall removed foreign Codex skill"
+fi
+if [ -f "${TEMP_HOME}/.codex/skills/.system/builtin-keep/SKILL.md" ]; then
+  pass "uninstall left ~/.codex/skills/.system alone"
+else
+  fail "uninstall touched ~/.codex/skills/.system"
 fi
 
 test_summary

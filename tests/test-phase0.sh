@@ -84,11 +84,30 @@ else
   fail "AZG_GLOBAL_DIR has wrong value" "got: '${_dir_val}'"
 fi
 
+# CachyOS distro detection & pacman/paru hints
+_cachy_dir="$(azg_mktemp_d "tmp_azg_cachy-XXXXXX")"
+printf 'NAME="CachyOS Linux"\nID=cachyos\nID_LIKE=arch\n' > "${_cachy_dir}/os-release"
+_cachy_out="$(AZG_UNAME_S=Linux AZG_OS_RELEASE_FILE="${_cachy_dir}/os-release" bash -c "
+  source '${REPO_ROOT}/lib/common.sh' 2>&1
+  echo \"AZG_OS=\${AZG_OS}\"
+  echo \"AZG_DISTRO=\${AZG_DISTRO}\"
+  azg_pkg_install_hint jq
+")"
+if echo "${_cachy_out}" | grep -q '^AZG_OS=linux$' \
+  && echo "${_cachy_out}" | grep -q '^AZG_DISTRO=cachyos$' \
+  && echo "${_cachy_out}" | grep -q 'pacman -S jq' \
+  && echo "${_cachy_out}" | grep -q 'paru -S jq'; then
+  pass "CachyOS detected via os-release with pacman/paru hints"
+else
+  fail "CachyOS detection or hint failed" "got: ${_cachy_out}"
+fi
+
 section "5. common.sh — helper functions are defined"
 
-for fn in info ok warn err die step require_cmd require_jq \
+for fn in info ok warn err die step require_cmd require_jq azg_pkg_install_hint \
           ensure_dir atomic_write atomic_copy copy_template render_template \
-          replace_managed_block azg_ownership_list_add azg_ownership_list_owns; do
+          replace_managed_block azg_ownership_list_add azg_ownership_list_owns \
+          azg_codex_skill_is_foreign azg_install_git_pre_commit; do
   if bash -c "source '${REPO_ROOT}/lib/common.sh' && declare -f ${fn}" > /dev/null 2>&1; then
     pass "function ${fn}() is defined"
   else

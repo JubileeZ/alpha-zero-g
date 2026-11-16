@@ -194,6 +194,7 @@ cmd_new() {
                 git add .
                 git commit -q -m "chore: scaffold project with Alpha-Zero-G v${AZG_VERSION}"
             )
+            azg_install_git_pre_commit "$target_dir" "no"
         else
             printf 'Warning: git not found; skipping git init.\n' >&2
         fi
@@ -203,5 +204,5 @@ cmd_new() {
     printf '\nNext steps:\n' >&2
     printf '  1. cd %s\n' "$project_name" >&2
     printf '  2. bash tests/verify.sh  (portable delivery gate)\n' >&2
-    printf '  3. agy  (start your first session)\n\n' >&2
+    printf '  3. Start your agent session (agy, cursor, or codex)\n\n' >&2
 }

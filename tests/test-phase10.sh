@@ -509,4 +509,40 @@ else
   fail "verify.sh should confirm version match" "got: ${_match_out}"
 fi
 
+section "15. Git pre-commit hook adapter (azg new & azg apply)"
+
+cd "${CP_DIR}"
+assert_file_exists "azg new installs .git/hooks/pre-commit" "${CP_DIR}/.git/hooks/pre-commit"
+assert_executable ".git/hooks/pre-commit is executable" "${CP_DIR}/.git/hooks/pre-commit"
+assert_file_contains ".git/hooks/pre-commit has AZG-MANAGED-PRE-COMMIT marker" "${CP_DIR}/.git/hooks/pre-commit" "# AZG-MANAGED-PRE-COMMIT"
+
+mv AGENTS.md AGENTS.md.bak
+assert_exit "real git commit blocked by pre-commit when AGENTS.md missing" 1 git commit --allow-empty -m "should fail"
+mv AGENTS.md.bak AGENTS.md
+assert_exit "real git commit succeeds when harness valid" 0 git commit --allow-empty -m "should pass"
+
+cd "${TEMP_WORKSPACE}"
+mkdir -p apply-hook-repo && cd apply-hook-repo
+git init -q
+git config user.email "test@azg"
+git config user.name "AZG Test"
+git commit --allow-empty -m "init" -q
+assert_exit "azg apply installs pre-commit in existing git repo" 0 "${AZG}" apply .
+assert_file_exists "azg apply created .git/hooks/pre-commit" "${TEMP_WORKSPACE}/apply-hook-repo/.git/hooks/pre-commit"
+assert_executable "azg apply pre-commit is executable" "${TEMP_WORKSPACE}/apply-hook-repo/.git/hooks/pre-commit"
+assert_file_contains "azg apply pre-commit has AZG-MANAGED-PRE-COMMIT marker" "${TEMP_WORKSPACE}/apply-hook-repo/.git/hooks/pre-commit" "# AZG-MANAGED-PRE-COMMIT"
+
+cd "${TEMP_WORKSPACE}"
+mkdir -p foreign-hook-repo && cd foreign-hook-repo
+git init -q
+git config user.email "test@azg"
+git config user.name "AZG Test"
+git commit --allow-empty -m "init" -q
+mkdir -p .git/hooks
+printf '#!/bin/sh\necho custom-hook\n' > .git/hooks/pre-commit
+chmod +x .git/hooks/pre-commit
+assert_exit "azg apply succeeds with foreign pre-commit" 0 "${AZG}" apply .
+assert_file_contains "foreign .git/hooks/pre-commit preserved" ".git/hooks/pre-commit" "custom-hook"
+assert_file_not_contains "foreign .git/hooks/pre-commit not overwritten" ".git/hooks/pre-commit" "AZG-MANAGED-PRE-COMMIT"
+
 test_summary

@@ -57,12 +57,12 @@ Task completed across forced fresh-context sessions and a clean-device clone bef
 _Avoid_: Long chat, large task
 
 **Minimal Setup**:
-One device command and one project command, with at most one required confirmation of project validation command. Device command installs shared vendor skills for every supported IDE, azg-owned Cursor global rules (`azg-*.mdc`), Gemini/Antigravity global AGENTS.md, and MCP; project command installs repo-local hooks, thin IDE adapters, and project AGENTS.md (Cursor has no user-global AGENTS.md).
+One device command and one project command, with at most one required confirmation of project validation command. Device command installs shared vendor and first-party skills for every supported IDE/CLI, azg-owned Cursor global rules (`azg-*.mdc`), Gemini/Antigravity and Codex global `AGENTS.md`, and MCP; project command installs repo-local hooks, thin IDE/Git adapters, and project `AGENTS.md` (Cursor has no user-global `AGENTS.md`).
 _Avoid_: Zero configuration, setup wizard
 
 **Device Setup**:
-The one-per-machine install (`azg setup`): shared vendor skill packs into each IDE's user/global skills directory (`~/.cursor/skills` for Cursor; never `skills-cursor`), azg-owned Cursor global rules as `~/.cursor/rules/azg-*.mdc` (foreign rules untouched unless `--force`), Gemini/Antigravity global AGENTS.md, and MCP. Cursor rule prose derives from marked blocks in canonical `templates/global/AGENTS.md`; frontmatter remains Cursor-specific. Not a substitute for project apply; does not require per-repo skill or rules import.
-_Avoid_: Manual skill import, Cursor-only ritual, Antigravity-only setup, skills-cursor, wiping ~/.cursor/rules
+The one-per-machine install (`azg setup`): shared vendor and first-party skill packs into each tool's user/global skills directory (`~/.gemini/config/skills/` for Antigravity, `~/.cursor/skills/` for Cursor — never `skills-cursor`, `~/.codex/skills/` for Codex — never `.system`), azg-owned Cursor global rules as `~/.cursor/rules/azg-*.mdc` (foreign rules untouched unless `--force`), Gemini/Antigravity global `AGENTS.md`, Codex global `~/.codex/AGENTS.md`, and MCP. Cursor rule prose derives from marked blocks in canonical `templates/global/AGENTS.md`; frontmatter remains Cursor-specific. Not a substitute for project apply; does not require per-repo skill or rules import.
+_Avoid_: Manual skill import, Cursor-only ritual, Antigravity-only setup, Codex-only setup, skills-cursor, .system, wiping ~/.cursor/rules
 
 **Work Packet**:
 Opt-in git-synced SFDBN document for a multi-session task or Device Handoff: objective, acceptance, status, files, decisions, blockers, next. Stored strictly as a markdown file (`.agents/work-packets/<packet-id>.md`); executable scripts or code are forbidden. A repo may hold several at once. Identified by Packet ID. Deleted when that task is finished — leftovers block commits. Not required for single-session tasks.

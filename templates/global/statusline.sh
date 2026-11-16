@@ -153,8 +153,15 @@ fi
 ELAPSED_SEC=0
 if [ "$QUOTA_JSON" != "{}" ]; then
   CACHE_FILE="${HOME}/.gemini/antigravity-cli/quota_cache.json"
+  mkdir -p "$(dirname "$CACHE_FILE")" 2>/dev/null || true
   NOW=$(date +%s)
-  CURRENT_HASH=$(echo "$QUOTA_JSON" | md5sum | awk '{print $1}')
+  if command -v md5sum >/dev/null 2>&1; then
+    CURRENT_HASH=$(printf '%s\n' "$QUOTA_JSON" | md5sum | awk '{print $1}')
+  elif command -v md5 >/dev/null 2>&1; then
+    CURRENT_HASH=$(printf '%s\n' "$QUOTA_JSON" | md5 -q)
+  else
+    CURRENT_HASH=$(printf '%s\n' "$QUOTA_JSON" | cksum | awk '{print $1}')
+  fi
   if [ -f "$CACHE_FILE" ]; then
     CACHED_HASH=$(jq -r '.hash // empty' "$CACHE_FILE" 2>/dev/null)
     if [ "$CURRENT_HASH" != "$CACHED_HASH" ]; then

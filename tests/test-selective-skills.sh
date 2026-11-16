@@ -52,23 +52,28 @@ assert_output_contains "skill list shows active section" "${LIST_OUT}" "Active /
 assert_output_contains "skill list shows available catalog section" "${LIST_OUT}" "Available Catalog Skills"
 assert_output_contains "skill list shows wizard in catalog" "${LIST_OUT}" "wizard"
 
-section "3. azg setup installs active skills into both IDEs with 1:1 parity"
+section "3. azg setup installs active skills into Gemini, Cursor, and Codex with 1:1:1 parity"
 
 env HOME="${TEMP_HOME}" AZG_ROOT="${TEMP_REPO}" "${TEMP_AZG}" setup >/dev/null 2>&1
 
 GEMINI_SKILLS="${TEMP_HOME}/.gemini/config/skills"
 CURSOR_SKILLS="${TEMP_HOME}/.cursor/skills"
+CODEX_SKILLS="${TEMP_HOME}/.codex/skills"
 
 assert_dir_exists "Gemini has grill-with-docs" "${GEMINI_SKILLS}/grill-with-docs"
 assert_dir_exists "Cursor has grill-with-docs" "${CURSOR_SKILLS}/grill-with-docs"
+assert_dir_exists "Codex has grill-with-docs" "${CODEX_SKILLS}/grill-with-docs"
 assert_dir_exists "Gemini has auto-resolved tdd" "${GEMINI_SKILLS}/tdd"
 assert_dir_exists "Cursor has auto-resolved tdd" "${CURSOR_SKILLS}/tdd"
+assert_dir_exists "Codex has auto-resolved tdd" "${CODEX_SKILLS}/tdd"
 
 # Inactive catalog skills must not be in global directories
 assert_dir_not_exists "Gemini does not have unselected wizard" "${GEMINI_SKILLS}/wizard"
 assert_dir_not_exists "Cursor does not have unselected wizard" "${CURSOR_SKILLS}/wizard"
+assert_dir_not_exists "Codex does not have unselected wizard" "${CODEX_SKILLS}/wizard"
 assert_dir_not_exists "Gemini does not have unselected ask-matt" "${GEMINI_SKILLS}/ask-matt"
 assert_dir_not_exists "Cursor does not have unselected ask-matt" "${CURSOR_SKILLS}/ask-matt"
+assert_dir_not_exists "Codex does not have unselected ask-matt" "${CODEX_SKILLS}/ask-matt"
 
 section "4. azg skill enable adds skill and prunes when disabled"
 
@@ -76,13 +81,15 @@ env HOME="${TEMP_HOME}" AZG_ROOT="${TEMP_REPO}" "${TEMP_AZG}" skill enable wizar
 
 assert_dir_exists "Gemini has enabled wizard" "${GEMINI_SKILLS}/wizard"
 assert_dir_exists "Cursor has enabled wizard" "${CURSOR_SKILLS}/wizard"
+assert_dir_exists "Codex has enabled wizard" "${CODEX_SKILLS}/wizard"
 
 env HOME="${TEMP_HOME}" AZG_ROOT="${TEMP_REPO}" "${TEMP_AZG}" skill disable wizard >/dev/null 2>&1
 
 assert_dir_not_exists "Gemini has pruned disabled wizard" "${GEMINI_SKILLS}/wizard"
 assert_dir_not_exists "Cursor has pruned disabled wizard" "${CURSOR_SKILLS}/wizard"
+assert_dir_not_exists "Codex has pruned disabled wizard" "${CODEX_SKILLS}/wizard"
 
-section "5. Custom skills survive in both IDEs"
+section "5. Custom skills survive in all IDEs"
 
 mkdir -p "${GEMINI_SKILLS}/my-custom-skill"
 printf 'SKILL.md\n' > "${GEMINI_SKILLS}/my-custom-skill/SKILL.md"
@@ -90,9 +97,13 @@ printf 'SKILL.md\n' > "${GEMINI_SKILLS}/my-custom-skill/SKILL.md"
 mkdir -p "${CURSOR_SKILLS}/my-custom-skill"
 printf 'SKILL.md\n' > "${CURSOR_SKILLS}/my-custom-skill/SKILL.md"
 
+mkdir -p "${CODEX_SKILLS}/my-custom-skill"
+printf 'SKILL.md\n' > "${CODEX_SKILLS}/my-custom-skill/SKILL.md"
+
 env HOME="${TEMP_HOME}" AZG_ROOT="${TEMP_REPO}" "${TEMP_AZG}" setup --force >/dev/null 2>&1
 
 assert_dir_exists "Custom skill in Gemini survives setup" "${GEMINI_SKILLS}/my-custom-skill"
 assert_dir_exists "Custom skill in Cursor survives setup" "${CURSOR_SKILLS}/my-custom-skill"
+assert_dir_exists "Custom skill in Codex survives setup" "${CODEX_SKILLS}/my-custom-skill"
 
 test_summary

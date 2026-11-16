@@ -101,43 +101,58 @@ apply_overlay() {
   ok "Overlay applied: ${skill_name}"
 }
 
-# install_cursor_skill SKILL_NAME VENDOR_CATEGORY_DIR DEST_DIR
-# Plain copy into Cursor user skills (no Antigravity tool-map). Writes AZG-OWNED.md.
-# Never targets skills-cursor — caller must pass AZG_CURSOR_SKILLS_DIR.
-install_cursor_skill() {
+# _install_owned_plain_skill SKILL_NAME VENDOR_CATEGORY_DIR DEST_DIR IDE_LABEL
+# Plain copy into an IDE user skills dir (no Antigravity tool-map). Writes AZG-OWNED.md.
+_install_owned_plain_skill() {
   local skill_name="${1}"
   local vendor_category_dir="${2}"
   local dest_dir="${3}"
+  local ide_label="${4}"
+  local caller_fn="install_${ide_label}_skill"
 
   local skill_src="${vendor_category_dir}/${skill_name}"
   local skill_dest="${dest_dir}/${skill_name}"
 
   if [ -z "${skill_name}" ]; then
-    die "install_cursor_skill: SKILL_NAME is required"
+    die "${caller_fn}: SKILL_NAME is required"
   fi
   if [ ! -d "${skill_src}" ]; then
-    die "install_cursor_skill: skill source not found: ${skill_src}"
+    die "${caller_fn}: skill source not found: ${skill_src}"
   fi
   if [ ! -f "${skill_src}/SKILL.md" ]; then
-    die "install_cursor_skill: SKILL.md missing in ${skill_src}"
+    die "${caller_fn}: SKILL.md missing in ${skill_src}"
   fi
 
-  # Guard: refuse skills-cursor path (Cursor built-ins)
+  # Guard: refuse IDE built-in / reserved skill directories
   case "${dest_dir}" in
-    */skills-cursor|*/skills-cursor/)
-      die "install_cursor_skill: refusing to write into skills-cursor"
+    */skills-cursor|*/skills-cursor/|*/.system|*/.system/)
+      die "${caller_fn}: refusing to write into reserved skills directory: ${dest_dir}"
       ;;
   esac
 
-  # DESTRUCTIVE: replace owned Cursor skill copy on refresh
-  rm -rf "${skill_dest}"
+  # DESTRUCTIVE: replace owned skill copy on refresh
+  [ -d "${skill_dest}" ] && find "${skill_dest}" -delete
   cp -R "${skill_src}" "${skill_dest}"
   printf '%s\n' \
     '# AZG-owned' \
     '' \
     'Installed by `azg setup`. Do not edit by hand; removed by `azg uninstall`.' \
     > "${skill_dest}/AZG-OWNED.md"
-  ok "Installed Cursor skill: ${skill_name}"
+  ok "Installed ${ide_label} skill: ${skill_name}"
+}
+
+# install_cursor_skill SKILL_NAME VENDOR_CATEGORY_DIR DEST_DIR
+# Plain copy into Cursor user skills (no Antigravity tool-map). Writes AZG-OWNED.md.
+# Never targets skills-cursor — caller must pass AZG_CURSOR_SKILLS_DIR.
+install_cursor_skill() {
+  _install_owned_plain_skill "${1}" "${2}" "${3}" "Cursor"
+}
+
+# install_codex_skill SKILL_NAME VENDOR_CATEGORY_DIR DEST_DIR
+# Plain copy into Codex user skills (no Antigravity tool-map). Writes AZG-OWNED.md.
+# Never targets .system — caller must pass AZG_CODEX_SKILLS_DIR.
+install_codex_skill() {
+  _install_owned_plain_skill "${1}" "${2}" "${3}" "Codex"
 }
 
 # ---------------------------------------------------------------------------
@@ -345,17 +360,24 @@ _prune_vendor_skills() {
   return 0
 }
 
-_prune_cursor_skills() {
-  local cursor_skills_dir="${1}"
+_prune_owned_plain_skills() {
+  local skills_dir="${1}"
   local count_var="${2}"
   local active_skills_list="${3:-}"
+  local own_key="${4}"
+  local ide_label="${5}"
 
-  [ -d "${cursor_skills_dir}" ] || return 0
+  [ -d "${skills_dir}" ] || return 0
 
-  for installed_dir in "${cursor_skills_dir}"/*/; do
+  for installed_dir in "${skills_dir}"/*/; do
     [ -d "${installed_dir}" ] || continue
     local skill_name
     skill_name="$(basename "${installed_dir}")"
+
+    # Skip built-in / reserved dirs if ever matched
+    if [ "${skill_name}" = ".system" ] || [ "${skill_name}" = "skills-cursor" ]; then
+      continue
+    fi
 
     # First-party azg skills are owned by source, not vendored — never vendor-prune
     if [ -d "${AZG_ROOT:-}/templates/global/skills/azg/${skill_name}" ]; then
@@ -363,7 +385,7 @@ _prune_cursor_skills() {
     fi
 
     # Only prune AZG-owned skills (sentinel file or in ownership list)
-    if [ ! -f "${installed_dir}/AZG-OWNED.md" ] && ! azg_ownership_list_owns cursor_skills "${skill_name}"; then
+    if [ ! -f "${installed_dir}/AZG-OWNED.md" ] && ! azg_ownership_list_owns "${own_key}" "${skill_name}"; then
       continue
     fi
 
@@ -376,14 +398,31 @@ _prune_cursor_skills() {
           break
         fi
       done
+    elif [ -d "${AZG_ROOT:-}/templates/global/skills/vendor" ]; then
+      is_active=0
+      local vdir
+      for vdir in "${AZG_ROOT}/templates/global/skills/vendor"/*/*/"${skill_name}"; do
+        if [ -d "${vdir}" ]; then
+          is_active=1
+          break
+        fi
+      done
     fi
 
     if [ "${is_active}" -eq 0 ]; then
-      warn "Cursor skill '${skill_name}' inactive — removing"
-      rm -rf "${installed_dir}"
-      azg_ownership_list_remove cursor_skills "${skill_name}"
+      warn "${ide_label} skill '${skill_name}' inactive — removing"
+      [ -d "${installed_dir}" ] && find "${installed_dir}" -delete
+      azg_ownership_list_remove "${own_key}" "${skill_name}"
       eval "${count_var}=\$(( \${${count_var}} + 1 ))"
     fi
   done
   return 0
+}
+
+_prune_cursor_skills() {
+  _prune_owned_plain_skills "${1}" "${2}" "${3:-}" "cursor_skills" "Cursor"
+}
+
+_prune_codex_skills() {
+  _prune_owned_plain_skills "${1}" "${2}" "${3:-}" "codex_skills" "Codex"
 }

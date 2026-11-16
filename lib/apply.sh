@@ -532,10 +532,11 @@ cmd_apply() {
         fi
     fi
 
-    # 11. Refresh AZG-owned portable gate scripts
+    # 11. Refresh AZG-owned portable gate scripts + Git pre-commit adapter
     for test_script in "tests/test-harness.sh" "tests/verify.sh"; do
         azg_owned_refresh "$tmpl_proj/$test_script" "$target_dir/$test_script" "$test_script"
     done
+    azg_install_git_pre_commit "$target_dir" "$dry_run"
 
     if [ "$dry_run" != "yes" ]; then
         ok "Retrofit complete."

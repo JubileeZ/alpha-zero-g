@@ -48,18 +48,62 @@ die()     { err "$*"; exit 1; }
 step()    { printf "${CLR_CYAN}[azg]${CLR_RESET} ${CLR_BOLD}%s${CLR_RESET}\n" "$*"; }
 
 # ---------------------------------------------------------------------------
-# OS detection
+# OS / Distro / WSL detection
 # ---------------------------------------------------------------------------
-# Sets: AZG_OS ("linux" | "macos" | "windows" | "unknown")
+# Sets:
+#   AZG_OS     ("linux" | "macos" | "windows" | "unknown")
+#   AZG_DISTRO ("cachyos" | "arch" | "debian" | "fedora" | "opensuse" | "linux" | "macos" | "windows" | "unknown")
+#   AZG_IS_WSL (0 | 1)
 detect_os() {
   local uname_s
-  uname_s="$(uname -s 2>/dev/null || echo "Unknown")"
+  uname_s="${AZG_UNAME_S:-$(uname -s 2>/dev/null || echo "Unknown")}"
+  AZG_DISTRO="unknown"
+  AZG_IS_WSL=0
+
   case "${uname_s}" in
-    Linux*)  AZG_OS="linux"   ;;
-    Darwin*) AZG_OS="macos"   ;;
-    MINGW*|MSYS*|CYGWIN*) AZG_OS="windows" ;;
-    *)       AZG_OS="unknown" ;;
+    Linux*)
+      AZG_OS="linux"
+      AZG_DISTRO="linux"
+      if [ -n "${WSL_DISTRO_NAME:-}" ] || grep -qiE 'microsoft|wsl' /proc/version 2>/dev/null; then
+        AZG_IS_WSL=1
+      fi
+      ;;
+    Darwin*)
+      AZG_OS="macos"
+      AZG_DISTRO="macos"
+      ;;
+    MINGW*|MSYS*|CYGWIN*)
+      AZG_OS="windows"
+      AZG_DISTRO="windows"
+      ;;
+    *)
+      AZG_OS="unknown"
+      ;;
   esac
+
+  local os_rel="${AZG_OS_RELEASE_FILE:-}"
+  if [ "${AZG_OS}" = "linux" ] && [ -z "${os_rel}" ] && [ -f /etc/os-release ]; then
+    os_rel="/etc/os-release"
+  fi
+  if [ -n "${os_rel}" ] && [ -f "${os_rel}" ]; then
+    if grep -qiE '^(ID|ID_LIKE)=.*cachyos' "${os_rel}" 2>/dev/null; then
+      AZG_DISTRO="cachyos"
+    elif grep -qiE '^(ID|ID_LIKE)=.*arch' "${os_rel}" 2>/dev/null; then
+      AZG_DISTRO="arch"
+    elif grep -qiE '^(ID|ID_LIKE)=.*(debian|ubuntu)' "${os_rel}" 2>/dev/null; then
+      AZG_DISTRO="debian"
+    elif grep -qiE '^(ID|ID_LIKE)=.*(fedora|rhel|centos)' "${os_rel}" 2>/dev/null; then
+      AZG_DISTRO="fedora"
+    elif grep -qiE '^(ID|ID_LIKE)=.*(opensuse|suse)' "${os_rel}" 2>/dev/null; then
+      AZG_DISTRO="opensuse"
+    fi
+  elif [ "${AZG_OS}" = "linux" ] && [ -z "${AZG_OS_RELEASE_FILE:-}" ]; then
+    if [ -f /etc/cachyos-release ]; then
+      AZG_DISTRO="cachyos"
+    elif [ -f /etc/arch-release ]; then
+      AZG_DISTRO="arch"
+    fi
+  fi
 }
 
 detect_os
@@ -67,6 +111,32 @@ detect_os
 # ---------------------------------------------------------------------------
 # Dependency checks
 # ---------------------------------------------------------------------------
+# Prints OS/distro-specific install hint for a package.
+azg_pkg_install_hint() {
+  local pkg="${1}"
+  if [ "${AZG_DISTRO:-}" = "cachyos" ]; then
+    printf 'Install on CachyOS/Arch with: sudo pacman -S %s  (or: paru -S %s)\n' "${pkg}" "${pkg}"
+  elif [ "${AZG_DISTRO:-}" = "arch" ] || command -v pacman > /dev/null 2>&1; then
+    printf 'Install with: sudo pacman -S %s  (or: paru -S %s)\n' "${pkg}" "${pkg}"
+  elif command -v apt-get > /dev/null 2>&1; then
+    printf 'Install with: sudo apt-get install %s\n' "${pkg}"
+  elif command -v dnf > /dev/null 2>&1; then
+    printf 'Install with: sudo dnf install %s\n' "${pkg}"
+  elif command -v zypper > /dev/null 2>&1; then
+    printf 'Install with: sudo zypper install %s\n' "${pkg}"
+  elif [ "${AZG_OS}" = "macos" ]; then
+    printf 'Install with: brew install %s\n' "${pkg}"
+  elif [ "${AZG_OS}" = "windows" ]; then
+    if [ "${pkg}" = "jq" ]; then
+      printf 'Install with: winget install jqlang.jq  (or: scoop install jq / choco install jq)\n'
+    else
+      printf 'Install with: winget install %s  (or: scoop install %s / choco install %s)\n' "${pkg}" "${pkg}" "${pkg}"
+    fi
+  else
+    printf 'Install %s using your system package manager.\n' "${pkg}"
+  fi
+}
+
 # require_cmd CMD [INSTALL_HINT]
 # Exits non-zero with an install hint if CMD is not in PATH.
 require_cmd() {
@@ -87,29 +157,10 @@ require_jq() {
     return 0
   fi
   local hint
-  case "${AZG_OS}" in
-    linux)
-      # Detect distro for a better hint
-      if command -v pacman > /dev/null 2>&1; then
-        hint="Install with: sudo pacman -S jq  (or: paru -S jq)"
-      elif command -v apt-get > /dev/null 2>&1; then
-        hint="Install with: sudo apt-get install jq"
-      elif command -v dnf > /dev/null 2>&1; then
-        hint="Install with: sudo dnf install jq"
-      else
-        hint="Install jq from https://jqlang.github.io/jq/download/"
-      fi
-      ;;
-    macos)
-      hint="Install with: brew install jq"
-      ;;
-    windows)
-      hint="Install with: winget install jqlang.jq  (or: choco install jq)"
-      ;;
-    *)
-      hint="Install jq from https://jqlang.github.io/jq/download/"
-      ;;
-  esac
+  hint="$(azg_pkg_install_hint jq)"
+  if [ "${AZG_OS}" != "windows" ] && [ "${AZG_OS}" != "macos" ] && [ "${AZG_DISTRO:-}" = "linux" ] && [ -z "${hint}" ]; then
+    hint="Install jq from https://jqlang.github.io/jq/download/"
+  fi
   die "'jq' is required but not found. ${hint}"
 }
 
@@ -123,6 +174,10 @@ AZG_GLOBAL_AGENTS="${HOME}/.gemini/config/AGENTS.md"
 # Cursor Device Setup roots (map #56 / #57 — never skills-cursor)
 AZG_CURSOR_SKILLS_DIR="${HOME}/.cursor/skills"
 AZG_CURSOR_RULES_DIR="${HOME}/.cursor/rules"
+# Codex (ChatGPT / OpenAI Codex) Device Setup roots
+AZG_CODEX_DIR="${HOME}/.codex"
+AZG_CODEX_SKILLS_DIR="${HOME}/.codex/skills"
+AZG_CODEX_AGENTS="${HOME}/.codex/AGENTS.md"
 
 # ---------------------------------------------------------------------------
 # Atomic file write helpers
@@ -395,12 +450,12 @@ azg_ownership_init() {
   path="$(azg_ownership_path)"
   ensure_dir "${AZG_GLOBAL_DIR}"
   if [ ! -f "${path}" ]; then
-    printf '%s\n' '{"version":1,"mcp":false,"agents":false,"statusline":false,"skills":[],"cursor_skills":[],"cursor_rules":[]}' > "${path}"
+    printf '%s\n' '{"version":1,"mcp":false,"agents":false,"codex_agents":false,"statusline":false,"skills":[],"cursor_skills":[],"cursor_rules":[],"codex_skills":[]}' > "${path}"
   fi
 }
 
 azg_ownership_get() {
-  # Usage: azg_ownership_get mcp|agents|statusline
+  # Usage: azg_ownership_get mcp|agents|codex_agents|statusline
   local key="${1}"
   local path
   path="$(azg_ownership_path)"
@@ -409,7 +464,7 @@ azg_ownership_get() {
 }
 
 azg_ownership_set_flag() {
-  # Usage: azg_ownership_set_flag mcp|agents|statusline true|false
+  # Usage: azg_ownership_set_flag mcp|agents|codex_agents|statusline true|false
   local key="${1}"
   local val="${2}"
   local path tmp
@@ -420,7 +475,7 @@ azg_ownership_set_flag() {
 }
 
 azg_ownership_list_add() {
-  # Usage: azg_ownership_list_add skills|cursor_skills|cursor_rules ITEM
+  # Usage: azg_ownership_list_add skills|cursor_skills|cursor_rules|codex_skills ITEM
   local list_key="${1}"
   local item="${2}"
   local path tmp
@@ -431,7 +486,7 @@ azg_ownership_list_add() {
 }
 
 azg_ownership_list_remove() {
-  # Usage: azg_ownership_list_remove skills|cursor_skills|cursor_rules ITEM
+  # Usage: azg_ownership_list_remove skills|cursor_skills|cursor_rules|codex_skills ITEM
   local list_key="${1}"
   local item="${2}"
   local path tmp
@@ -443,7 +498,7 @@ azg_ownership_list_remove() {
 }
 
 azg_ownership_list_owns() {
-  # Usage: azg_ownership_list_owns skills|cursor_skills|cursor_rules ITEM
+  # Usage: azg_ownership_list_owns skills|cursor_skills|cursor_rules|codex_skills ITEM
   local list_key="${1}"
   local item="${2}"
   local path
@@ -466,6 +521,91 @@ azg_cursor_skill_is_foreign() {
   [ -d "${dest}" ] || return 1
   [ -f "${dest}/AZG-OWNED.md" ] && return 1
   return 0
+}
+
+# True if Codex skill dir is foreign (exists, no AZG-OWNED.md).
+azg_codex_skill_is_foreign() {
+  local dest="${1}"
+  [ -d "${dest}" ] || return 1
+  [ -f "${dest}/AZG-OWNED.md" ] && return 1
+  return 0
+}
+
+# Install foreign-safe Git pre-commit adapter delegating to commit-gate.sh (or verify.sh).
+# Usage: azg_install_git_pre_commit TARGET_DIR [yes|no]
+azg_install_git_pre_commit() {
+  local target_dir="${1}"
+  local dry_run="${2:-no}"
+  local hooks_dir=""
+
+  if [ -d "${target_dir}/.git" ]; then
+    hooks_dir="${target_dir}/.git/hooks"
+  elif [ -e "${target_dir}/.git" ] && command -v git > /dev/null 2>&1; then
+    hooks_dir="$(git -C "${target_dir}" rev-parse --git-path hooks 2>/dev/null || echo "")"
+    if [ -n "${hooks_dir}" ]; then
+      case "${hooks_dir}" in
+        /*|[A-Za-z]:/*) ;;
+        *) hooks_dir="${target_dir}/${hooks_dir}" ;;
+      esac
+    fi
+  fi
+
+  [ -n "${hooks_dir}" ] || return 0
+
+  local hook_path="${hooks_dir}/pre-commit"
+  local existed=0
+  if [ -f "${hook_path}" ]; then
+    existed=1
+    if ! grep -q '# AZG-MANAGED-PRE-COMMIT' "${hook_path}" 2>/dev/null; then
+      if [ "${dry_run}" = "yes" ]; then
+        printf "[SKIP] .git/hooks/pre-commit (foreign hook preserved)\n"
+      else
+        warn "Foreign .git/hooks/pre-commit present — skipping"
+      fi
+      return 0
+    fi
+  fi
+
+  if [ "${dry_run}" = "yes" ]; then
+    if [ "${existed}" -eq 1 ]; then
+      printf "[REFRESH] .git/hooks/pre-commit\n"
+    else
+      printf "[CREATE] .git/hooks/pre-commit\n"
+    fi
+    return 0
+  fi
+
+  ensure_dir "${hooks_dir}"
+  atomic_write "${hook_path}" <<'HOOK'
+#!/usr/bin/env bash
+# AZG-MANAGED-PRE-COMMIT
+# Thin Git hook adapter so Codex and plain CLI commits enforce commit-gate / verify.sh.
+set -uo pipefail
+
+_repo_root="$(git rev-parse --show-toplevel 2>/dev/null || pwd)"
+cd "${_repo_root}" || exit 1
+
+if [ -f ".agents/hooks/commit-gate.sh" ] && command -v jq > /dev/null 2>&1; then
+  _out="$(printf '%s\n' '{"toolCall":{"name":"run_command","args":{"CommandLine":"git commit"}}}' | bash .agents/hooks/commit-gate.sh)"
+  _decision="$(printf '%s\n' "${_out}" | jq -r '.decision // empty' 2>/dev/null || true)"
+  if [ "${_decision}" != "allow" ]; then
+    _reason="$(printf '%s\n' "${_out}" | jq -r '.reason // empty' 2>/dev/null || true)"
+    [ -n "${_reason}" ] || _reason="${_out}"
+    printf '[azg pre-commit] %s\n' "${_reason}" >&2
+    exit 1
+  fi
+  exit 0
+elif [ -x "tests/verify.sh" ]; then
+  exec bash tests/verify.sh
+fi
+exit 0
+HOOK
+  chmod +x "${hook_path}"
+  if [ "${existed}" -eq 1 ]; then
+    info "Refreshed: .git/hooks/pre-commit"
+  else
+    info "Created: .git/hooks/pre-commit"
+  fi
 }
 
 # Run real Python 3 (ignore Windows Store stubs). Usage: azg_python - arg… <<'PY'
