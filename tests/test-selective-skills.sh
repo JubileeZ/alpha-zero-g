@@ -67,6 +67,12 @@ assert_dir_exists "Gemini has auto-resolved tdd" "${GEMINI_SKILLS}/tdd"
 assert_dir_exists "Cursor has auto-resolved tdd" "${CURSOR_SKILLS}/tdd"
 assert_dir_exists "Codex has auto-resolved tdd" "${CODEX_SKILLS}/tdd"
 
+for skill in pr implement-spec wayfinder; do
+  for host_skills in "${GEMINI_SKILLS}" "${CURSOR_SKILLS}" "${CODEX_SKILLS}"; do
+    assert_dir_exists "Default setup installs ${skill} in ${host_skills}" "${host_skills}/${skill}"
+  done
+done
+
 # Inactive catalog skills must not be in global directories
 assert_dir_not_exists "Gemini does not have unselected wizard" "${GEMINI_SKILLS}/wizard"
 assert_dir_not_exists "Cursor does not have unselected wizard" "${CURSOR_SKILLS}/wizard"
