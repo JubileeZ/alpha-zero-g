@@ -36,6 +36,41 @@ else
   pass "AZG-owned block-destructive-ops.sh refreshed"
 fi
 
+_p7_allow_rm=$(printf '%s' '{"toolCall":{"name":"run_command","args":{"CommandLine":"rm -rf ./.tmp/agent"}}}' | bash .agents/hooks/block-destructive-ops.sh)
+if printf '%s' "${_p7_allow_rm}" | grep -qE '"decision"[[:space:]]*:[[:space:]]*"allow"'; then
+  pass "Applied hook allows rm -rf ./.tmp/agent"
+else
+  fail "Applied hook allows rm -rf ./.tmp/agent" "got: ${_p7_allow_rm}"
+fi
+
+_p7_allow_read=$(printf '%s' '{"toolCall":{"name":"read_file","args":{"Path":"/workspace/README.md","note":"rm -rf /"}}}' | bash .agents/hooks/block-destructive-ops.sh)
+if printf '%s' "${_p7_allow_read}" | grep -qE '"decision"[[:space:]]*:[[:space:]]*"allow"'; then
+  pass "Applied hook allows read_file with destructive JSON note"
+else
+  fail "Applied hook allows read_file with destructive JSON note" "got: ${_p7_allow_read}"
+fi
+
+_p7_deny_parent=$(printf '%s' '{"toolCall":{"name":"run_command","args":{"CommandLine":"rm -rf .."}}}' | bash .agents/hooks/block-destructive-ops.sh)
+if printf '%s' "${_p7_deny_parent}" | grep -qE '"decision"[[:space:]]*:[[:space:]]*"deny"'; then
+  pass "Applied hook denies rm -rf .."
+else
+  fail "Applied hook denies rm -rf .." "got: ${_p7_deny_parent}"
+fi
+
+_p7_cur_allow=$(printf '%s' '{"command":"rm -rf .tmp/agent/"}' | bash .cursor/hooks/block-destructive-ops.sh)
+if printf '%s' "${_p7_cur_allow}" | grep -qE '"permission"[[:space:]]*:[[:space:]]*"allow"'; then
+  pass "Applied Cursor adapter allows rm -rf .tmp/agent/"
+else
+  fail "Applied Cursor adapter allows rm -rf .tmp/agent/" "got: ${_p7_cur_allow}"
+fi
+
+_p7_cur_deny=$(printf '%s' '{"command":"rm -rf /"}' | bash .cursor/hooks/block-destructive-ops.sh)
+if printf '%s' "${_p7_cur_deny}" | grep -qE '"permission"[[:space:]]*:[[:space:]]*"deny"'; then
+  pass "Applied Cursor adapter denies rm -rf /"
+else
+  fail "Applied Cursor adapter denies rm -rf /" "got: ${_p7_cur_deny}"
+fi
+
 assert_file_contains "Custom hook preserved" ".agents/hooks/my-custom.sh" "KEEP_CUSTOM"
 assert_file_contains "Custom skill preserved" ".agents/skills/dummy-skill/SKILL.md" "dummy"
 

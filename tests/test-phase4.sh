@@ -24,10 +24,38 @@ run_block_hook() {
   echo "{\"toolCall\":{\"args\":{\"CommandLine\":\"${cmd}\"}}}" | "${HOOKS_DIR}/block-destructive-ops.sh"
 }
 
+run_custom_hook() {
+  local json="$1"
+  echo "${json}" | "${HOOKS_DIR}/block-destructive-ops.sh"
+}
+
 assert_output "Blocks rm -rf /"           '{"decision":"deny","reason":"Destructive operation blocked by safety-gate policy. Run this command manually in a terminal if you need to proceed."}' run_block_hook "rm -rf /"
 assert_output "Blocks rm -fr ~"            '{"decision":"deny","reason":"Destructive operation blocked by safety-gate policy. Run this command manually in a terminal if you need to proceed."}' run_block_hook "rm -fr ~"
 assert_output "Blocks rm -rf \$HOME"       '{"decision":"deny","reason":"Destructive operation blocked by safety-gate policy. Run this command manually in a terminal if you need to proceed."}' run_block_hook "rm -rf \$HOME"
 assert_output "Blocks rm -rf ./"           '{"decision":"deny","reason":"Destructive operation blocked by safety-gate policy. Run this command manually in a terminal if you need to proceed."}' run_block_hook "rm -rf ./"
+assert_output "Blocks rm -rf /*"           '{"decision":"deny","reason":"Destructive operation blocked by safety-gate policy. Run this command manually in a terminal if you need to proceed."}' run_block_hook "rm -rf /*"
+assert_output "Blocks rm -rf ~/"           '{"decision":"deny","reason":"Destructive operation blocked by safety-gate policy. Run this command manually in a terminal if you need to proceed."}' run_block_hook "rm -rf ~/"
+assert_output "Blocks rm -rf ~/*"          '{"decision":"deny","reason":"Destructive operation blocked by safety-gate policy. Run this command manually in a terminal if you need to proceed."}' run_block_hook "rm -rf ~/*"
+assert_output "Blocks rm -rf \${HOME}"     '{"decision":"deny","reason":"Destructive operation blocked by safety-gate policy. Run this command manually in a terminal if you need to proceed."}' run_block_hook "rm -rf \${HOME}"
+assert_output "Blocks rm -rf ."            '{"decision":"deny","reason":"Destructive operation blocked by safety-gate policy. Run this command manually in a terminal if you need to proceed."}' run_block_hook "rm -rf ."
+assert_output "Blocks rm -rf ./*"          '{"decision":"deny","reason":"Destructive operation blocked by safety-gate policy. Run this command manually in a terminal if you need to proceed."}' run_block_hook "rm -rf ./*"
+assert_output "Blocks rm -rf .."           '{"decision":"deny","reason":"Destructive operation blocked by safety-gate policy. Run this command manually in a terminal if you need to proceed."}' run_block_hook "rm -rf .."
+assert_output "Blocks rm -rf ../"          '{"decision":"deny","reason":"Destructive operation blocked by safety-gate policy. Run this command manually in a terminal if you need to proceed."}' run_block_hook "rm -rf ../"
+assert_output "Blocks rm -rf ../.."        '{"decision":"deny","reason":"Destructive operation blocked by safety-gate policy. Run this command manually in a terminal if you need to proceed."}' run_block_hook "rm -rf ../.."
+assert_output "Blocks rm -rf -- /"         '{"decision":"deny","reason":"Destructive operation blocked by safety-gate policy. Run this command manually in a terminal if you need to proceed."}' run_block_hook "rm -rf -- /"
+assert_output "Blocks rm -r -f /"          '{"decision":"deny","reason":"Destructive operation blocked by safety-gate policy. Run this command manually in a terminal if you need to proceed."}' run_block_hook "rm -r -f /"
+assert_output "Blocks rm -rf \"\$HOME\""     '{"decision":"deny","reason":"Destructive operation blocked by safety-gate policy. Run this command manually in a terminal if you need to proceed."}' run_custom_hook '{"toolCall":{"name":"run_command","args":{"CommandLine":"rm -rf \"$HOME\""}}}'
+assert_output "Blocks rm -rf \"\$HOME\"/"    '{"decision":"deny","reason":"Destructive operation blocked by safety-gate policy. Run this command manually in a terminal if you need to proceed."}' run_custom_hook '{"toolCall":{"name":"run_command","args":{"CommandLine":"rm -rf \"$HOME\"/"}}}'
+assert_output "Blocks rm -rf \"\$HOME\"/*"   '{"decision":"deny","reason":"Destructive operation blocked by safety-gate policy. Run this command manually in a terminal if you need to proceed."}' run_custom_hook '{"toolCall":{"name":"run_command","args":{"CommandLine":"rm -rf \"$HOME\"/*"}}}'
+assert_output "Blocks rm -rf \"\${HOME}\"/*" '{"decision":"deny","reason":"Destructive operation blocked by safety-gate policy. Run this command manually in a terminal if you need to proceed."}' run_custom_hook '{"toolCall":{"name":"run_command","args":{"CommandLine":"rm -rf \"${HOME}\"/*"}}}'
+assert_output "Blocks rm -rf ./.."         '{"decision":"deny","reason":"Destructive operation blocked by safety-gate policy. Run this command manually in a terminal if you need to proceed."}' run_block_hook "rm -rf ./.."
+assert_output "Blocks rm -rf ./../"        '{"decision":"deny","reason":"Destructive operation blocked by safety-gate policy. Run this command manually in a terminal if you need to proceed."}' run_block_hook "rm -rf ./../"
+assert_output "Blocks rm -rf /."           '{"decision":"deny","reason":"Destructive operation blocked by safety-gate policy. Run this command manually in a terminal if you need to proceed."}' run_block_hook "rm -rf /."
+assert_output "Blocks rm -rf /./"          '{"decision":"deny","reason":"Destructive operation blocked by safety-gate policy. Run this command manually in a terminal if you need to proceed."}' run_block_hook "rm -rf /./"
+assert_output "Blocks rm -rf /.."          '{"decision":"deny","reason":"Destructive operation blocked by safety-gate policy. Run this command manually in a terminal if you need to proceed."}' run_block_hook "rm -rf /.."
+assert_output "Blocks /bin/rm -rf /"       '{"decision":"deny","reason":"Destructive operation blocked by safety-gate policy. Run this command manually in a terminal if you need to proceed."}' run_block_hook "/bin/rm -rf /"
+assert_output "Blocks \\rm -rf /"          '{"decision":"deny","reason":"Destructive operation blocked by safety-gate policy. Run this command manually in a terminal if you need to proceed."}' run_custom_hook '{"toolCall":{"name":"run_command","args":{"CommandLine":"\\rm -rf /"}}}'
+assert_output "Blocks bash -c \"rm -rf /\"" '{"decision":"deny","reason":"Destructive operation blocked by safety-gate policy. Run this command manually in a terminal if you need to proceed."}' run_custom_hook '{"toolCall":{"name":"run_command","args":{"CommandLine":"bash -c \"rm -rf /\""}}}'
 assert_output "Blocks git push --force"   '{"decision":"deny","reason":"Destructive operation blocked by safety-gate policy. Run this command manually in a terminal if you need to proceed."}' run_block_hook "git push origin main --force"
 assert_output "Blocks git push -f"        '{"decision":"deny","reason":"Destructive operation blocked by safety-gate policy. Run this command manually in a terminal if you need to proceed."}' run_block_hook "git push -f"
 assert_output "Blocks git reset --hard"   '{"decision":"deny","reason":"Destructive operation blocked by safety-gate policy. Run this command manually in a terminal if you need to proceed."}' run_block_hook "git reset --hard HEAD"
@@ -45,13 +73,15 @@ assert_output "Blocks fork bomb"           '{"decision":"deny","reason":"Destruc
 assert_output "Allows git status"         '{"decision":"allow"}' run_block_hook "git status"
 assert_output "Allows ls -la /"           '{"decision":"allow"}' run_block_hook "ls -la /"
 assert_output "Allows rm file.txt"        '{"decision":"allow"}' run_block_hook "rm file.txt"
+assert_output "Allows rm -rf .tmp/agent"   '{"decision":"allow"}' run_block_hook "rm -rf .tmp/agent"
+assert_output "Allows rm -rf .tmp/agent/"  '{"decision":"allow"}' run_block_hook "rm -rf .tmp/agent/"
+assert_output "Allows rm -rf ./.tmp/agent" '{"decision":"allow"}' run_block_hook "rm -rf ./.tmp/agent"
+assert_output "Allows rm -rf ./.tmp/agent/" '{"decision":"allow"}' run_block_hook "rm -rf ./.tmp/agent/"
+assert_output "Allows rm -rf tmp/test-out/" '{"decision":"allow"}' run_block_hook "rm -rf tmp/test-out/"
+assert_output "Allows rm -rf build/"       '{"decision":"allow"}' run_block_hook "rm -rf build/"
+assert_output "Allows rm -rf .tmp/agent && ls ~" '{"decision":"allow"}' run_block_hook "rm -rf .tmp/agent && ls ~"
 
 section "3. Guardrail bypass protection"
-
-run_custom_hook() {
-  local json="$1"
-  echo "${json}" | "${HOOKS_DIR}/block-destructive-ops.sh"
-}
 
 assert_output "Blocks write_to_file to hooks.json" \
   '{"decision":"deny","reason":"Modifying safety-gate configuration or hooks is not allowed. Apply edits to these files manually if needed."}' \
@@ -133,6 +163,30 @@ assert_output "Blocks chmod on .agents" \
   '{"decision":"deny","reason":"Modifying permissions under .agents or .cursor is not allowed."}' \
   run_custom_hook '{"toolCall":{"name":"run_command","args":{"CommandLine":"chmod +x .agents/work-packets/task.md"}}}'
 
+assert_output "Allows read_file when JSON contains destructive tokens" \
+  '{"decision":"allow"}' \
+  run_custom_hook '{"toolCall":{"name":"read_file","args":{"Path":"/workspace/README.md","note":"rm -rf / && git push --force && git reset --hard"}}}'
+
+assert_output "Allows write_file to normal file with destructive text and CommandLine" \
+  '{"decision":"allow"}' \
+  run_custom_hook '{"toolCall":{"name":"write_file","args":{"Path":"/workspace/README.md","Content":"Example: rm -rf / and \"CommandLine\":\"git reset --hard\""}}}'
+
+assert_output "Allows run_command git status when other JSON field contains destructive tokens" \
+  '{"decision":"allow"}' \
+  run_custom_hook '{"toolCall":{"name":"run_command","args":{"CommandLine":"git status","toolSummary":"Check before rm -rf /"}}}'
+
+assert_output "Blocks write_file using Path to hook script" \
+  '{"decision":"deny","reason":"Modifying safety-gate configuration or hooks is not allowed. Apply edits to these files manually if needed."}' \
+  run_custom_hook '{"toolCall":{"name":"write_file","args":{"Path":"/workspace/.agents/hooks/block-destructive-ops.sh","Content":"# bad"}}}'
+
+assert_output "Blocks rm -rf .agents/hooks" \
+  '{"decision":"deny","reason":"Modifying safety-gate configuration or hooks is not allowed. Apply edits to these files manually if needed."}' \
+  run_custom_hook '{"toolCall":{"name":"run_command","args":{"CommandLine":"rm -rf .agents/hooks"}}}'
+
+assert_output "Blocks rm -rf .cursor/hooks" \
+  '{"decision":"deny","reason":"Modifying safety-gate configuration or hooks is not allowed. Apply edits to these files manually if needed."}' \
+  run_custom_hook '{"toolCall":{"name":"run_command","args":{"CommandLine":"rm -rf .cursor/hooks"}}}'
+
 section "4. Cursor safety adapter (policy was agy-only until wired)"
 
 CURSOR_ADAPTER="${REPO_ROOT}/.cursor/hooks/block-destructive-ops.sh"
@@ -155,6 +209,24 @@ if printf '%s' "${_allow_out}" | grep -qE '"permission"[[:space:]]*:[[:space:]]*
 else
   fail "Cursor adapter allows git status" "got: ${_allow_out}"
 fi
+
+for _c_deny in "rm -rf /*" "rm -rf ." "rm -rf .." "rm -rf ~/"; do
+  _out=$(cursor_safety_out "{\"command\":\"${_c_deny}\"}")
+  if printf '%s' "${_out}" | grep -qE '"permission"[[:space:]]*:[[:space:]]*"deny"'; then
+    pass "Cursor adapter denies ${_c_deny}"
+  else
+    fail "Cursor adapter denies ${_c_deny}" "got: ${_out}"
+  fi
+done
+
+for _c_allow in "rm -rf .tmp/agent/" "rm -rf ./.tmp/agent"; do
+  _out=$(cursor_safety_out "{\"command\":\"${_c_allow}\"}")
+  if printf '%s' "${_out}" | grep -qE '"permission"[[:space:]]*:[[:space:]]*"allow"'; then
+    pass "Cursor adapter allows ${_c_allow}"
+  else
+    fail "Cursor adapter allows ${_c_allow}" "got: ${_out}"
+  fi
+done
 
 # ---------------------------------------------------------------------------
 test_summary
